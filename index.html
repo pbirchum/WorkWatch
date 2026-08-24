@@ -1205,7 +1205,7 @@ function initFirebase() {
         all.push(data);
       });
       lsSet(LS_SESSIONS, all);
-      if (!isMini) { renderStats(); renderLogForDay(); }
+      if (!isMini) { renderStats(); renderLogDay(); }
     }, err => console.warn('Session listener error:', err));
 
     // ── Sync tags to/from Firestore ──
@@ -1629,10 +1629,11 @@ async function fetchSessions(userId, field, value) {
   // and filter by userId in JS — perfectly fine for a small 2-person app.
   if (fbReady) {
     try {
+      // Force server fetch to ensure cross-device data is current
       const snap = await db.collection('sessions')
         .where(field, '==', value)
-        .get();
-      return snap.docs
+        .get({ source: 'server' });
+      const fbResults = snap.docs
         .map(d => {
           const data = d.data();
           if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
@@ -1640,8 +1641,41 @@ async function fetchSessions(userId, field, value) {
           return data;
         })
         .filter(d => d.userId === userId);
+
+      // Merge: Firebase is source of truth, but also include any localStorage-only sessions
+      // (sessions saved while offline that haven't synced yet)
+      const localSessions = lsGet(LS_SESSIONS, []).filter(s => s.userId === userId && s[field] === value);
+      const fbIds = new Set(fbResults.map(s => s.id));
+      const localOnly = localSessions.filter(s => !fbIds.has(s.id));
+
+      // Push any local-only sessions up to Firebase
+      localOnly.forEach(s => {
+        db.collection('sessions').doc(s.id).set({
+          ...s,
+          startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
+          endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
+          savedAt:   firebase.firestore.FieldValue.serverTimestamp()
+        }).catch(console.warn);
+      });
+
+      return [...fbResults, ...localOnly];
     } catch (e) {
-      console.warn('Firebase read failed, using local:', e.message);
+      console.warn('Firebase server fetch failed, trying cache then local:', e.message);
+      // Try cache as fallback
+      try {
+        const snap = await db.collection('sessions')
+          .where(field, '==', value)
+          .get({ source: 'cache' });
+        const cached = snap.docs
+          .map(d => {
+            const data = d.data();
+            if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
+            if (data.endTime?.toDate)   data.endTime   = data.endTime.toDate().toISOString();
+            return data;
+          })
+          .filter(d => d.userId === userId);
+        if (cached.length) return cached;
+      } catch {}
     }
   }
   // Fallback: localStorage
@@ -2583,6 +2617,21 @@ function init() {
   loadSettings();
   loadTimerState();
   loadTags();
+
+  // One-time sync: push any localStorage sessions to Firebase that might not be there
+  if (fbReady) {
+    const localSessions = lsGet(LS_SESSIONS, []);
+    if (localSessions.length) {
+      localSessions.forEach(s => {
+        db.collection('sessions').doc(s.id).set({
+          ...s,
+          startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
+          endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
+          savedAt:   firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
+      });
+    }
+  }
 
   if (!fbReady) {
     el('firebase-banner')?.classList.add('visible');
