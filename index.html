@@ -921,13 +921,21 @@
   <!-- Session log -->
   <div class="section">
     <div class="section-head">
-      <span class="section-title">Today's Sessions</span>
-      <select id="log-user-select" onchange="renderStats()" style="
-        background: var(--surface2); border: 1px solid var(--border); color: var(--text2);
-        border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer;">
-        <option value="current">Current user</option>
-        <option value="all">Both users</option>
-      </select>
+      <span class="section-title" id="log-day-title">Today's Sessions</span>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="week-nav-btn" onclick="shiftLogDay(-1)" title="Previous day">‹</button>
+        <input type="date" id="log-date-picker" onchange="jumpToLogDay(this.value)" style="
+          background:var(--surface2);border:1px solid var(--border);color:var(--text2);
+          border-radius:6px;padding:3px 6px;font-size:11px;cursor:pointer;font-family:inherit;
+          width:120px;">
+        <button class="week-nav-btn" onclick="shiftLogDay(1)" title="Next day" id="log-day-next">›</button>
+        <select id="log-user-select" onchange="renderLogForDay()" style="
+          background: var(--surface2); border: 1px solid var(--border); color: var(--text2);
+          border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer;">
+          <option value="current">Current user</option>
+          <option value="all">Both users</option>
+        </select>
+      </div>
     </div>
     <div id="session-log">
       <div class="empty-state">No sessions today. Start the timer to begin tracking.</div>
@@ -1185,6 +1193,45 @@ function initFirebase() {
     // Enable offline persistence
     db.enablePersistence().catch(() => {});
     fbReady = true;
+
+    // ── Real-time listener: sync sessions across devices ──
+    db.collection('sessions').onSnapshot(snap => {
+      // Rebuild localStorage from Firestore (source of truth)
+      const all = [];
+      snap.docs.forEach(d => {
+        const data = d.data();
+        if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
+        if (data.endTime?.toDate)   data.endTime   = data.endTime.toDate().toISOString();
+        all.push(data);
+      });
+      lsSet(LS_SESSIONS, all);
+      if (!isMini) { renderStats(); renderLogForDay(); }
+    }, err => console.warn('Session listener error:', err));
+
+    // ── Sync tags to/from Firestore ──
+    db.collection('meta').doc('tags').onSnapshot(snap => {
+      if (snap.exists) {
+        const data = snap.data();
+        if (data.tags) { tags = data.tags; lsSet(LS_TAGS, tags); }
+        if (data.sessionTagMap) { sessionTagMap = data.sessionTagMap; lsSet(LS_SESS_TAGS, sessionTagMap); }
+      }
+    }, () => {});
+
+    // ── Sync settings to/from Firestore ──
+    db.collection('meta').doc('settings').onSnapshot(snap => {
+      if (snap.exists) {
+        const saved = snap.data();
+        if (saved.schedules) {
+          saved.schedules.porter  = { ...DEFAULT_SCHEDULES.porter,  ...(saved.schedules.porter  || {}) };
+          saved.schedules.bethany = { ...DEFAULT_SCHEDULES.bethany, ...(saved.schedules.bethany || {}) };
+        }
+        settings = { ...settings, ...saved };
+        lsSet(LS_SETTINGS, settings);
+        applyNames();
+        if (!isMini) renderStats();
+      }
+    }, () => {});
+
   } catch (e) {
     console.warn('Firebase init error:', e.message);
   }
@@ -1271,6 +1318,7 @@ function saveSettings() {
     });
   });
   lsSet(LS_SETTINGS, settings);
+  if (fbReady) db.collection('meta').doc('settings').set(settings).catch(console.warn);
   applyNames();
   closeOverlay('settings-modal');
   renderStats();
@@ -1845,6 +1893,63 @@ function renderWeekNavLabel() {
 }
 
 /* ─────────────────────────────────────────────────────────────────
+   📅  LOG DAY NAVIGATION (browse & edit past days)
+   ───────────────────────────────────────────────────────────────── */
+let logDayOffset = 0; // 0 = today, -1 = yesterday, etc.
+
+function getLogDate() {
+  const d = new Date();
+  d.setDate(d.getDate() + logDayOffset);
+  return d;
+}
+
+function shiftLogDay(delta) {
+  const newOffset = logDayOffset + delta;
+  if (newOffset > 0) return;
+  logDayOffset = newOffset;
+  renderLogForDay();
+}
+
+function jumpToLogDay(dateStr) {
+  if (!dateStr) return;
+  const target = new Date(dateStr + 'T12:00:00');
+  const today  = new Date(); today.setHours(12,0,0,0);
+  const diff   = Math.round((target - today) / 86400000);
+  if (diff > 0) return;
+  logDayOffset = diff;
+  renderLogForDay();
+}
+
+async function renderLogForDay() {
+  const d     = getLogDate();
+  const dk    = dateKey(d);
+  const todayKey = dateKey(new Date());
+  const uid      = state.userId;
+  const otherUid = uid === 'porter' ? 'bethany' : 'porter';
+
+  // Update title and date picker
+  const titleEl = el('log-day-title');
+  const picker  = el('log-date-picker');
+  const nextBtn = el('log-day-next');
+  if (logDayOffset === 0) {
+    titleEl.textContent = "Today's Sessions";
+  } else if (logDayOffset === -1) {
+    titleEl.textContent = "Yesterday's Sessions";
+  } else {
+    const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+    titleEl.textContent = d.toLocaleDateString(undefined, opts);
+  }
+  if (picker) picker.value = dk;
+  if (nextBtn) nextBtn.disabled = logDayOffset >= 0;
+
+  const [dayS, otherDayS] = await Promise.all([
+    fetchSessions(uid, 'date', dk),
+    fetchSessions(otherUid, 'date', dk)
+  ]);
+  renderLog(dayS, otherDayS, dk === todayKey);
+}
+
+/* ─────────────────────────────────────────────────────────────────
    📊  STATS & LOG
    ───────────────────────────────────────────────────────────────── */
 async function renderStats() {
@@ -1856,12 +1961,11 @@ async function renderStats() {
   const { wk: viewWk } = getWeekBounds(viewWeekOffset);
   const mo       = monthKey(now);
 
-  // Fetch current user's stats + other user's today sessions (for "Both users" log view)
-  const [dayS, currentWkS, moS, otherDayS] = await Promise.all([
+  // Fetch current user's stats (log is handled separately by renderLogForDay)
+  const [dayS, currentWkS, moS] = await Promise.all([
     fetchSessions(uid,      'date',  today),
     fetchSessions(uid,      'week',  currentWk),
-    fetchSessions(uid,      'month', mo),
-    fetchSessions(otherUid, 'date',  today)
+    fetchSessions(uid,      'month', mo)
   ]);
 
   // Fetch view week sessions (may differ from current week)
@@ -1914,7 +2018,7 @@ async function renderStats() {
   if (wgl) wgl.textContent = settings.names[uid] || uid;
 
   renderWeekNavLabel();
-  renderLog(dayS, otherDayS);
+  renderLogForDay();
   renderWeeklyView(viewWkS);
   renderTagChart(viewWkS);
 }
@@ -2060,10 +2164,12 @@ function loadTags() {
 
 function saveTags() {
   lsSet(LS_TAGS, tags);
+  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(console.warn);
 }
 
 function saveSessionTagMap() {
   lsSet(LS_SESS_TAGS, sessionTagMap);
+  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(console.warn);
 }
 
 function getTagById(id) {
@@ -2311,7 +2417,7 @@ function renderTagChart(weekSessions) {
   }).join('');
 }
 
-function renderLog(sessions, otherSessions = []) {
+function renderLog(sessions, otherSessions = [], isToday = true) {
   const showAll = el('log-user-select')?.value === 'all';
   // In "Both users" mode, merge the pre-fetched sessions from both users
   let rows = showAll ? [...(sessions ?? []), ...(otherSessions ?? [])] : (sessions ?? []);
@@ -2478,7 +2584,27 @@ function init() {
   loadTimerState();
   loadTags();
 
-  if (!fbReady) el('firebase-banner')?.classList.add('visible');
+  if (!fbReady) {
+    el('firebase-banner')?.classList.add('visible');
+  } else {
+    // One-time push: if Firestore has no meta docs yet, seed from localStorage
+    db.collection('meta').doc('settings').get().then(snap => {
+      if (!snap.exists) db.collection('meta').doc('settings').set(settings).catch(console.warn);
+    }).catch(() => {});
+    db.collection('meta').doc('tags').get().then(snap => {
+      if (!snap.exists) db.collection('meta').doc('tags').set({ tags, sessionTagMap }).catch(console.warn);
+    }).catch(() => {});
+    // Push any local-only sessions to Firestore
+    const localSessions = lsGet(LS_SESSIONS, []);
+    localSessions.forEach(s => {
+      db.collection('sessions').doc(s.id).set({
+        ...s,
+        startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
+        endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
+        savedAt:   firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(() => {});
+    });
+  }
 
   if (isMini) {
     document.body.classList.add('mini-mode');
@@ -2502,6 +2628,9 @@ function init() {
     }
 
     renderStats();
+    // Init the log date picker to today
+    const picker = el('log-date-picker');
+    if (picker) picker.value = dateKey(new Date());
     updateNotifBtn(); // Show 🔔 button if notifications haven't been enabled yet
   }
 }
