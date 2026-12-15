@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WorkWatch</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23a78bfa'/%3E%3Cstop offset='1' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='26' y='2' width='12' height='7' rx='2' fill='url(%23g)'/%3E%3Crect x='46' y='10' width='8' height='6' rx='2' transform='rotate(45 50 13)' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='37' r='24' fill='%230d1117' stroke='url(%23g)' stroke-width='6'/%3E%3Cpath d='M32 37 L32 22' stroke='%23f0f6fc' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M32 37 L42 43' stroke='%23ec4899' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='37' r='3.5' fill='%23f0f6fc'/%3E%3C/svg%3E">
 
   <!-- Firebase SDK (v9 compat) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -854,6 +855,135 @@
     /* Review modal: stack Started/Ended so the date pickers fit */
     #review-modal .field-row { flex-direction: column; gap: 0; }
     .field-row .field { min-width: 0; }
+
+    /* ═══════════════════════════════════════════════
+       FUN & TOGETHER FEATURES
+    ═══════════════════════════════════════════════ */
+    .fun-pad { padding: 14px 16px; }
+
+    /* Note left for you */
+    #note-banner {
+      display: none;
+      background: linear-gradient(120deg, #7c3aed33, #ec489933);
+      border: 1px solid var(--accent);
+      border-radius: var(--r);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    #note-banner.visible { display: flex; }
+    #note-banner .note-text { flex: 1; line-height: 1.45; white-space: pre-wrap; }
+    #note-banner .note-from { font-size: 11px; color: var(--text2); margin-top: 4px; }
+
+    /* Partner card */
+    .partner-top { display: flex; align-items: center; gap: 12px; }
+    .partner-avatar {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 18px; color: #fff; flex-shrink: 0; position: relative;
+    }
+    .partner-avatar .dot {
+      position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px;
+      border-radius: 50%; border: 2px solid var(--surface); background: var(--text2);
+    }
+    .partner-avatar .dot.on    { background: var(--green); }
+    .partner-avatar .dot.pause { background: var(--orange); }
+    .partner-info { flex: 1; min-width: 0; }
+    .partner-name { font-weight: 600; font-size: 15px; }
+    .partner-state { font-size: 12px; color: var(--text2); margin-top: 2px; }
+    .partner-status {
+      font-size: 13px; color: var(--accent-lt); margin-top: 4px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .partner-clock { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 300; text-align: right; }
+    .partner-clock.on { color: var(--green); }
+    .partner-today { font-size: 11px; color: var(--text2); text-align: right; }
+
+    .nudge-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+    .nudge-btn {
+      background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 20px; padding: 6px 11px; font-size: 12px; cursor: pointer;
+      transition: transform .1s, border-color .15s; font-family: inherit;
+    }
+    .nudge-btn:hover { border-color: var(--accent-lt); }
+    .nudge-btn:active { transform: scale(.94); }
+    .nudge-btn.sent { border-color: var(--green); color: var(--green); }
+
+    .my-status-row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+    .my-status-row input {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; outline: none;
+    }
+    .my-status-row input:focus { border-color: var(--accent); }
+    .my-status-row label { font-size: 11px; color: var(--text2); white-space: nowrap; }
+
+    /* Focus together */
+    #focus-bar {
+      display: none; background: var(--surface); border: 1px solid var(--accent);
+      border-radius: var(--r); padding: 14px 16px; margin-bottom: 16px; text-align: center;
+    }
+    #focus-bar.visible { display: block; }
+    .focus-title { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent-lt); }
+    .focus-clock { font-size: 40px; font-weight: 200; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+    .focus-track { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+    .focus-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 1s linear; }
+
+    /* Race + streak */
+    .race-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+    .race-name { width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .race-track { flex: 1; height: 22px; background: var(--surface2); border-radius: 11px; position: relative; overflow: visible; }
+    .race-fill { height: 100%; border-radius: 11px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .6s; min-width: 22px; }
+    .race-runner { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 18px; transition: left .6s; }
+    .race-pct { width: 92px; text-align: right; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
+    .streak-box {
+      display: flex; align-items: center; gap: 12px; margin-top: 6px; padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .streak-flame { font-size: 30px; }
+    .streak-num { font-size: 22px; font-weight: 700; }
+    .streak-sub { font-size: 12px; color: var(--text2); }
+
+    /* Daily meme */
+    .meme-title { font-size: 14px; margin-bottom: 10px; line-height: 1.4; }
+    .meme-img { display: block; max-width: 100%; max-height: 420px; margin: 0 auto; border-radius: 8px; }
+    .meme-joke {
+      background: var(--surface2); border-radius: 10px; padding: 22px 18px; text-align: center;
+      font-size: 17px; line-height: 1.5;
+    }
+    .meme-joke .big { font-size: 42px; display: block; margin-bottom: 8px; }
+    .meme-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 11px; color: var(--text2); }
+    .meme-foot a { color: var(--text2); }
+
+    /* Toasts */
+    #toast-stack {
+      position: fixed; right: 16px; bottom: 16px; z-index: 2000;
+      display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;
+    }
+    .toast {
+      background: var(--surface); border: 1px solid var(--accent); border-radius: 12px;
+      padding: 12px 16px; font-size: 14px; max-width: 320px; box-shadow: 0 8px 30px #0008;
+      pointer-events: auto; animation: toastIn .35s ease; display: flex; gap: 10px; align-items: center;
+    }
+    .toast .t-emoji { font-size: 26px; animation: wiggle .8s ease 2; }
+    .toast.out { opacity: 0; transform: translateY(10px); transition: all .3s; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(20px) scale(.95); } to { opacity: 1; transform: none; } }
+    @keyframes wiggle { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-15deg); } 75% { transform: rotate(15deg); } }
+
+    #confetti-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 1999; }
+
+    .recap-text {
+      width: 100%; min-height: 220px; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 12px; font-size: 13px; font-family: inherit;
+      line-height: 1.5; resize: vertical;
+    }
+    .note-input {
+      width: 100%; min-height: 90px; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 10px; font-size: 14px; font-family: inherit; resize: vertical; outline: none;
+    }
+    .note-input:focus { border-color: var(--accent); }
   </style>
 </head>
 <body>
@@ -899,6 +1029,17 @@
     <a href="https://console.firebase.google.com" target="_blank" rel="noopener">Open Firebase Console →</a>
   </div>
 
+
+  <!-- Note left for you by the other person -->
+  <div id="note-banner">
+    <div style="font-size:22px">💌</div>
+    <div style="flex:1">
+      <div class="note-text" id="note-text"></div>
+      <div class="note-from" id="note-from"></div>
+    </div>
+    <button class="btn btn-ghost btn-xs" onclick="dismissNote()">Got it</button>
+  </div>
+
   <!-- Timer card -->
   <div class="timer-card">
     <div class="timer-status" id="timer-status">Ready to work</div>
@@ -907,6 +1048,7 @@
       <button class="btn btn-primary" id="start-btn" onclick="toggleTimer()">▶ Start</button>
       <button class="btn btn-ghost"   onclick="openPopout()"    title="Open mini timer in a small window">↗ Pop Out</button>
       <button class="btn btn-ghost"   onclick="openManualAdd()" title="Log time you forgot to track">+ Add Time</button>
+      <button class="btn btn-ghost"   onclick="openRecap()"     title="A quick summary of today you can copy">📋 Recap</button>
     </div>
     <!-- Quick-adjust buttons — visible only while timer is running -->
     <div class="quick-btns" id="quick-btns">
@@ -914,6 +1056,46 @@
       <button class="btn btn-ghost btn-sm" onclick="adjustTimer(-5)"  title="Subtract 5 minutes from session">−5m</button>
       <button class="btn btn-ghost btn-sm" onclick="adjustTimer(5)"   title="Add 5 minutes to session">+5m</button>
       <button class="btn btn-ghost btn-sm" onclick="adjustTimer(10)"  title="Add 10 minutes to session">+10m</button>
+    </div>
+  </div>
+
+
+  <!-- Focus Together (shared countdown) -->
+  <div id="focus-bar">
+    <div class="focus-title" id="focus-title">🎯 Focusing together</div>
+    <div class="focus-clock" id="focus-clock">25:00</div>
+    <div class="focus-track"><div class="focus-fill" id="focus-fill" style="width:0%"></div></div>
+    <button class="btn btn-ghost btn-xs" onclick="endFocus()">End focus block</button>
+  </div>
+
+  <!-- Partner card -->
+  <div class="section" id="partner-section">
+    <div class="section-head">
+      <span class="section-title" id="partner-head">Your teammate</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-ghost btn-xs" onclick="openNoteModal()" title="Leave a note they'll see next time they open WorkWatch">💌 Note</button>
+        <button class="btn btn-ghost btn-xs" onclick="openFocusModal()" title="Start a shared focus countdown for both of you">🎯 Focus together</button>
+      </div>
+    </div>
+    <div class="fun-pad">
+      <div class="partner-top">
+        <div class="partner-avatar"><span id="partner-initial">P</span><span class="dot" id="partner-dot"></span></div>
+        <div class="partner-info">
+          <div class="partner-name" id="partner-name">Porter</div>
+          <div class="partner-state" id="partner-state">Not working right now</div>
+          <div class="partner-status" id="partner-status"></div>
+        </div>
+        <div>
+          <div class="partner-clock" id="partner-clock">—</div>
+          <div class="partner-today" id="partner-today"></div>
+        </div>
+      </div>
+      <div class="nudge-row" id="nudge-row"></div>
+      <div class="my-status-row">
+        <label for="my-status">I'm working on</label>
+        <input id="my-status" maxlength="80" placeholder="e.g. grading Unit 5 quizzes"
+               onkeydown="if(event.key==='Enter'){this.blur()}" onblur="saveMyStatus()">
+      </div>
     </div>
   </div>
 
@@ -937,6 +1119,34 @@
       <div class="stat-label">This Month</div>
       <div class="stat-bar"><div class="stat-bar-fill" id="bar-month" style="width:0%"></div></div>
     </div>
+  </div>
+
+
+  <!-- Weekly race + team streak -->
+  <div class="section" id="race-section">
+    <div class="section-head">
+      <span class="section-title">🏁 Weekly Goal Race</span>
+      <span id="race-leader" style="font-size:12px;color:var(--accent-lt)"></span>
+    </div>
+    <div class="fun-pad">
+      <div id="race-rows"></div>
+      <div class="streak-box">
+        <div class="streak-flame" id="streak-flame">🔥</div>
+        <div>
+          <div class="streak-num" id="streak-num">0-day team streak</div>
+          <div class="streak-sub" id="streak-sub"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily meme -->
+  <div class="section" id="meme-section">
+    <div class="section-head">
+      <span class="section-title">😂 Meme of the Day</span>
+      <span id="meme-date" style="font-size:11px;color:var(--text2)"></span>
+    </div>
+    <div class="fun-pad" id="meme-body"><div class="empty-state">Loading today's meme…</div></div>
   </div>
 
   <!-- Week at a Glance -->
@@ -1256,6 +1466,53 @@
     </div>
   </div>
 </div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════
+     FUN: NOTE, FOCUS, RECAP MODALS
+═══════════════════════════════════════════════════════════════ -->
+<div class="overlay" id="note-modal">
+  <div class="modal">
+    <h2 id="note-modal-title">Leave a note</h2>
+    <p class="sub">It pops up the next time they open WorkWatch, until they tap “Got it.”</p>
+    <textarea class="note-input" id="note-input" maxlength="300" placeholder="Remember the 3pm call! / Proud of you today 💜"></textarea>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeOverlay('note-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="sendNote()">Send 💌</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="focus-modal">
+  <div class="modal">
+    <h2>🎯 Focus together</h2>
+    <p class="sub">Starts a shared countdown on both screens. Your timer starts too if it isn't running.</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="startFocus(15)">15 min</button>
+      <button class="btn btn-primary" onclick="startFocus(25)">25 min</button>
+      <button class="btn btn-ghost" onclick="startFocus(45)">45 min</button>
+      <button class="btn btn-ghost" onclick="startFocus(60)">60 min</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeOverlay('focus-modal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="recap-modal">
+  <div class="modal" style="max-width:460px">
+    <h2>📋 Today's recap</h2>
+    <p class="sub">Copy it into a message, email, or your notes.</p>
+    <textarea class="recap-text" id="recap-text" readonly></textarea>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeOverlay('recap-modal')">Close</button>
+      <button class="btn btn-primary" id="recap-copy" onclick="copyRecap()">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-stack"></div>
+<canvas id="confetti-canvas" width="0" height="0"></canvas>
 
 <script>
 'use strict';
@@ -1713,6 +1970,7 @@ function adjustTimer(minutes) {
 function tick() {
   checkStillWorking();
   updateClock();
+  funTick();
   if (isMini) return;
   const watched = el('log-user-select')?.value === 'all' ? USERS : [state.userId];
   if (watched.some(u => getTimer(u).running)) {
@@ -1984,6 +2242,10 @@ function onBroadcast({ data: msg }) {
       applyNames();
       renderAll();
       break;
+    case 'fun':
+      fun = normalizeFun(msg.fun || lsGet(LS_FUN, {}));
+      renderFun();
+      break;
     case 'user-switched':
       state.userId = msg.userId;
       updateUserTabs();
@@ -2012,6 +2274,7 @@ function initFirebase() {
     });
 
     db.collection('meta').doc('timers').onSnapshot(onTimersSnapshot, onFsError);
+    db.collection('meta').doc('fun').onSnapshot({ includeMetadataChanges: true }, onFunSnapshot, onFsError);
 
     db.collection('meta').doc('tags').onSnapshot(snap => {
       if (!snap.exists) { db.collection('meta').doc('tags').set({ tags, sessionTagMap }).catch(onFsError); return; }
@@ -2232,6 +2495,7 @@ function renderAll() {
   if (isMini) return;
   renderStats();
   renderLog();
+  renderFun();
 }
 
 const sumSecs = arr => arr.reduce((a, s) => a + (s.durationSeconds || 0), 0);
@@ -2733,6 +2997,487 @@ document.querySelectorAll('.overlay').forEach(ov => {
   });
 });
 
+
+/* ─────────────────────────────────────────────────────────────────
+   🎉  FUN & TOGETHER  (partner card, nudges, notes, focus together,
+       weekly race, team streak, recap, confetti, break reminder,
+       meme of the day). Shared through Firestore `meta/fun`.
+   "Me" = whichever tab this window has selected; "partner" = the other.
+   ───────────────────────────────────────────────────────────────── */
+const LS_FUN = 'ww_fun_v1';
+const BREAK_MIN = 90;                 // stretch reminder after this many minutes of nonstop work
+const BIG_SESSION_SECS = 2 * 3600;    // confetti when one session passes this
+const NUDGES = [
+  { e: '👋', t: 'You around?' },
+  { e: '🙌', t: 'Nice work!' },
+  { e: '☕', t: 'Coffee break?' },
+  { e: '💪', t: 'You got this!' },
+  { e: '🎉', t: 'Woohoo!' }
+];
+const MEME_SUBS = ['workmemes', 'officehumor', 'ProgrammerHumor'];
+const WORK_JOKES = [
+  { e: '📧', t: '“Per my last email” is just “I already told you” wearing a blazer.' },
+  { e: '🗓️', t: 'This meeting could have been an email. This email could have been a sticky note.' },
+  { e: '🔇', t: '“You’re on mute.” The official soundtrack of working from home.' },
+  { e: '📎', t: 'Me: I’ll just answer one quick email. Also me, 90 minutes later: 47 tabs open.' },
+  { e: '🧠', t: 'My brain has too many tabs open, and one of them is playing music.' },
+  { e: '🐱', t: 'My coworker sat on my keyboard and typed 400 g’s. She is a cat. She is not sorry.' },
+  { e: '⏰', t: 'Friday at 4:59 PM is the fastest anyone has ever closed a laptop.' },
+  { e: '📝', t: 'To-do list: 1) Make a to-do list. 2) Cross off #1. 3) Feel accomplished.' },
+  { e: '🍪', t: '“There are snacks in the break room” is the most motivating sentence in English.' },
+  { e: '💻', t: '“Can you see my screen?” No. “Now?” No. “Now?” …that’s your desktop wallpaper.' },
+  { e: '🌮', t: 'Lunch: the only meeting with 100% attendance.' },
+  { e: '🔋', t: 'Monday me: inspired. Wednesday me: tired. Friday me: 2% battery and vibes.' },
+  { e: '📚', t: 'Teacher math: 1 quick question = 3 follow-up questions + 1 parent email.' },
+  { e: '🖍️', t: '“I’ll grade these this weekend,” I said, for the 14th weekend in a row.' },
+  { e: '🙃', t: 'I’m not procrastinating. I’m doing side quests.' },
+  { e: '🪴', t: 'Work-from-home dress code: business on top, pajamas on the bottom.' },
+  { e: '🔁', t: 'Let’s circle back. And circle back again. Until we are, in fact, a circle.' },
+  { e: '🚀', t: 'Productivity hack: put your phone in another room. Then go get it. Then put it back.' },
+  { e: '🎧', t: 'Headphones in = do not disturb. Headphones in with no music = REALLY do not disturb.' },
+  { e: '🧁', t: 'Hitting my goal deserves a cupcake. Missing my goal also deserves a cupcake.' },
+  { e: '🐢', t: 'Wi-Fi speed on a deadline: 🐢. Wi-Fi speed when I’m watching videos: 🚀.' },
+  { e: '🗂️', t: 'I organized all my files today. Now I can’t find anything, but beautifully.' },
+  { e: '💤', t: 'The 2:30 PM slump is real and it has a personal grudge against me.' },
+  { e: '🖨️', t: 'The printer can sense fear. And deadlines.' },
+  { e: '🏆', t: 'Today’s win: replied “Sounds good!” without it sounding passive-aggressive.' },
+  { e: '🤝', t: 'Teamwork makes the dream work. Snacks make the team work.' },
+  { e: '⏱️', t: 'Time flies when you’re having fun. It also flies when you forget to start your timer.' },
+  { e: '🌟', t: 'Reminder: you’re doing better than your inbox makes you feel.' },
+  { e: '☕', t: 'Coffee: because being a functional adult at 7 AM is not a natural state.' },
+  { e: '📊', t: 'The spreadsheet was perfect until I asked it to do one tiny thing.' }
+];
+
+function normalizeFun(d) {
+  d = d || {};
+  return { status: d.status || {}, nudges: d.nudges || {}, notes: d.notes || {}, focus: d.focus || null, meme: d.meme || null };
+}
+let fun = normalizeFun(lsGet(LS_FUN, {}));
+let funLoaded = false;   // true once we've heard from Firebase (or there is no Firebase)
+
+function me() { return state.userId; }
+function partnerOf(uid) { return USERS.find(u => u !== uid); }
+function nameOf(uid) { return settings.names[uid] || uid; }
+
+function pushFun(patch) {
+  Object.entries(patch).forEach(([k, v]) => {
+    if (['status', 'nudges', 'notes'].includes(k)) fun[k] = { ...fun[k], ...v };
+    else fun[k] = v;
+  });
+  lsSet(LS_FUN, fun);
+  broadcast({ type: 'fun', fun });   // send the data itself: storage can lag behind the message
+  if (fbReady) db.collection('meta').doc('fun').set(JSON.parse(JSON.stringify(patch)), { merge: true }).catch(onFsError);
+  renderFun();
+}
+
+function onFunSnapshot(snap) {
+  fun = normalizeFun(snap.exists ? snap.data() : {});
+  lsSet(LS_FUN, fun);
+  if (!snap.metadata.fromCache && !funLoaded) { funLoaded = true; ensureDailyMeme(); }
+  renderFun();
+}
+
+/* ─── Toasts & confetti ────────────────────────────────────────── */
+function showToast(emoji, text, ms = 5000) {
+  const stack = el('toast-stack');
+  if (!stack) return;
+  const d = document.createElement('div');
+  d.className = 'toast';
+  d.innerHTML = `<span class="t-emoji">${emoji}</span><span>${esc(text)}</span>`;
+  const remove = () => { d.classList.add('out'); setTimeout(() => d.remove(), 300); };
+  d.onclick = remove;
+  stack.appendChild(d);
+  setTimeout(remove, ms);
+}
+
+function confetti() {
+  const c = el('confetti-canvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ['#a78bfa', '#ec4899', '#3fb950', '#e3b341', '#58a6ff', '#f0f6fc'];
+  const ps = Array.from({ length: 160 }, () => ({
+    x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .35,
+    vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 4,
+    s: Math.random() * 6 + 5, r: Math.random() * 6, vr: (Math.random() - .5) * .3,
+    c: colors[Math.random() * colors.length | 0]
+  }));
+  const t0 = performance.now();
+  (function frame(now) {
+    const age = now - t0;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ps.forEach(p => {
+      p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.globalAlpha = Math.max(0, 1 - age / 3200);
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+      ctx.restore();
+    });
+    if (age < 3200) requestAnimationFrame(frame);
+    else { c.width = 0; c.height = 0; }
+  })(t0);
+}
+
+function celebrateOnce(key, emoji, text) {
+  if (lsGet(key, false)) return;
+  lsSet(key, true);
+  confetti();
+  showToast(emoji, text, 7000);
+}
+
+/* ─── Main render ──────────────────────────────────────────────── */
+function renderFun() {
+  if (isMini) return;
+  checkIncoming();
+  renderNote();
+  renderPartner();
+  renderNudgeButtons();
+  const inp = el('my-status');
+  if (inp && document.activeElement !== inp) inp.value = fun.status[me()] || '';
+  renderRace();
+  updateFocus();
+  renderMeme();
+}
+
+let funTicks = 0;
+function funTick() {
+  if (isMini) return;
+  funTicks++;
+  renderPartnerLive();
+  updateFocus();
+  checkBreak();
+  if (funTicks % 5 === 0)  checkCelebrations();
+  if (funTicks % 15 === 0) renderRace();
+  if (funTicks % 60 === 0 && funLoaded) ensureDailyMeme();
+}
+
+/* ─── Incoming nudges ──────────────────────────────────────────── */
+function checkIncoming() {
+  const uid = me();
+  const n = fun.nudges[uid];
+  const key = `ww_nudge_seen_${uid}`;
+  if (!n || !n.at || n.at <= lsGet(key, 0)) return;
+  lsSet(key, n.at);
+  if (Date.now() - n.at > 6 * 3600000) return;   // too old to pop up
+  const msg = `${nameOf(n.from)}: ${n.t}`;
+  showToast(n.e, msg, 8000);
+  sendNotification(`${n.e} ${nameOf(n.from)} sent you a nudge`, n.t);
+  if (n.e === '🎉' || n.e === '🙌') confetti();
+}
+
+function renderNudgeButtons() {
+  const row = el('nudge-row');
+  if (!row) return;
+  const p = nameOf(partnerOf(me()));
+  const html = NUDGES.map((n, i) =>
+    `<button class="nudge-btn" id="nudge-${i}" onclick="sendNudge(${i})" title="Send ${esc(p)}: ${esc(n.t)}">${n.e} ${esc(n.t)}</button>`).join('');
+  if (row.dataset.p !== p) { row.innerHTML = html; row.dataset.p = p; }
+}
+
+function sendNudge(i) {
+  const n = NUDGES[i], from = me(), to = partnerOf(from);
+  pushFun({ nudges: { [to]: { e: n.e, t: n.t, from, at: Date.now() } } });
+  const b = el(`nudge-${i}`);
+  if (b) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 1500); }
+  showToast(n.e, `Sent to ${nameOf(to)}!`, 2500);
+}
+
+/* ─── Notes ────────────────────────────────────────────────────── */
+function renderNote() {
+  const n = fun.notes[me()];
+  const banner = el('note-banner');
+  if (!banner) return;
+  banner.classList.toggle('visible', !!(n && n.text));
+  if (!n || !n.text) return;
+  el('note-text').textContent = n.text;
+  const when = n.at ? new Date(n.at) : null;
+  el('note-from').textContent = `From ${nameOf(n.from)}${when ? ' · ' + when.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + fmt12(when) : ''}`;
+}
+function openNoteModal() {
+  el('note-modal-title').textContent = `Leave a note for ${nameOf(partnerOf(me()))}`;
+  el('note-input').value = '';
+  openOverlay('note-modal');
+  setTimeout(() => el('note-input').focus(), 50);
+}
+function sendNote() {
+  const text = el('note-input').value.trim();
+  if (!text) return;
+  const from = me(), to = partnerOf(from);
+  pushFun({ notes: { [to]: { text, from, at: Date.now() } } });
+  closeOverlay('note-modal');
+  showToast('💌', `Note sent to ${nameOf(to)}`, 3000);
+}
+function dismissNote() { pushFun({ notes: { [me()]: null } }); }
+
+/* ─── Status ───────────────────────────────────────────────────── */
+function saveMyStatus() {
+  const v = (el('my-status')?.value || '').trim();
+  if (v !== (fun.status[me()] || '')) pushFun({ status: { [me()]: v } });
+}
+
+/* ─── Partner card ─────────────────────────────────────────────── */
+function renderPartner() {
+  const p = partnerOf(me());
+  el('partner-head').textContent = `${nameOf(p)} right now`;
+  el('partner-name').textContent = nameOf(p);
+  el('partner-initial').textContent = (nameOf(p)[0] || '?').toUpperCase();
+  const st = fun.status[p];
+  el('partner-status').textContent = st ? `💬 ${st}` : '';
+  renderPartnerLive();
+}
+function renderPartnerLive() {
+  const p = partnerOf(me());
+  const t = getTimer(p);
+  const clock = el('partner-clock'), dot = el('partner-dot'), stateEl = el('partner-state');
+  if (!clock) return;
+  const frozen = !!(t.pausedAt || t.pendingStop);
+  let txt;
+  if (t.running && !frozen)        txt = 'Working now';
+  else if (t.running && t.pendingStop) txt = 'Wrapping up a session';
+  else if (t.running)              txt = 'Paused (stepped away?)';
+  else {
+    const today = sessionsFor(p, false).filter(s => s.date === dateKey(new Date()));
+    const last = today.sort((a, b) => b.endTime.localeCompare(a.endTime))[0];
+    txt = last ? `Last worked until ${fmt12(new Date(last.endTime))}` : 'Not working right now';
+  }
+  if (stateEl.textContent !== txt) stateEl.textContent = txt;
+  dot.className = 'dot' + (t.running ? (frozen ? ' pause' : ' on') : '');
+  clock.textContent = t.running ? fmtSecs(elapsedFor(p)) : '—';
+  clock.classList.toggle('on', t.running && !frozen);
+  const day = sumSecs(sessionsFor(p).filter(s => s.date === dateKey(new Date())));
+  el('partner-today').textContent = `Today ${fmtH(day)}`;
+}
+
+/* ─── Weekly race + team streak ────────────────────────────────── */
+function weekSecsFor(uid, wk) { return sumSecs(sessionsFor(uid).filter(s => s.week === wk)); }
+
+function renderRace() {
+  if (isMini || !el('race-rows')) return;
+  const now = new Date(), wk = weekKey(now);
+  const rows = USERS.map(u => {
+    const secs = weekSecsFor(u, wk), goal = getWeekGoalSecs(u, wk);
+    return { u, secs, goal, pct: goal ? secs / goal : 0 };
+  });
+  const lead = [...rows].sort((a, b) => b.pct - a.pct);
+  el('race-rows').innerHTML = rows.map(r => {
+    const w = Math.min(r.pct, 1) * 100;
+    const runner = r.pct >= 1 ? '🏆' : (r === lead[0] && r.pct > lead[1].pct ? '🚀' : '🏃');
+    return `<div class="race-row">
+      <div class="race-name" title="${esc(nameOf(r.u))}">${esc(nameOf(r.u))}</div>
+      <div class="race-track"><div class="race-fill" style="width:${w}%"></div>
+        <span class="race-runner" style="left:calc(${Math.max(w, 4)}% - 4px)">${runner}</span></div>
+      <div class="race-pct">${fmtH(r.secs)} / ${fmtH(r.goal)}</div></div>`;
+  }).join('');
+  let leader = '';
+  if (rows.every(r => r.pct >= 1)) leader = '🏆 Both goals hit!';
+  else if (lead[0].pct - lead[1].pct < 0.02) leader = 'Neck and neck!';
+  else leader = `👑 ${nameOf(lead[0].u)} is ahead`;
+  el('race-leader').textContent = leader;
+
+  const streak = teamStreak();
+  el('streak-flame').textContent = streak ? '🔥' : '🌱';
+  el('streak-num').textContent = `${streak}-day team streak`;
+  const todayBits = USERS.map(u => {
+    const goal = getDayGoalSecs(u, now);
+    if (!goal) return `${nameOf(u)} day off`;
+    const left = goal - sumSecs(sessionsFor(u).filter(s => s.date === dateKey(now)));
+    return left <= 0 ? `${nameOf(u)} ✓` : `${nameOf(u)} ${fmtH(left)} to go`;
+  });
+  el('streak-sub').textContent = (streak ? '' : 'Both hit your day goals to start one. ') + 'Today: ' + todayBits.join(' · ');
+}
+
+// Days in a row where everyone with hours scheduled hit their day goal.
+// Days off for both are skipped; today only counts once it's done (it never breaks the streak).
+function teamStreak() {
+  const tot = {};
+  USERS.forEach(u => { tot[u] = {}; sessionsFor(u).forEach(s => { tot[u][s.date] = (tot[u][s.date] || 0) + (s.durationSeconds || 0); }); });
+  let count = 0;
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 400; i++, d.setDate(d.getDate() - 1)) {
+    const key = dateKey(d);
+    const goals = USERS.map(u => getDayGoalSecs(u, d));
+    if (goals.every(g => g <= 0)) continue;
+    const met = USERS.every((u, j) => goals[j] <= 0 || (tot[u][key] || 0) >= goals[j]);
+    if (met) count++;
+    else if (i > 0) break;
+  }
+  return count;
+}
+
+/* ─── Celebrations & break reminder ────────────────────────────── */
+function checkCelebrations() {
+  const uid = me(), now = new Date(), today = dateKey(now), wk = weekKey(now);
+  const t = getTimer(uid);
+  if (t.running && !t.pendingStop && elapsedFor(uid) >= BIG_SESSION_SECS)
+    celebrateOnce(`ww_cele_2h_${uid}_${t.startTime}`, '💪', `${nameOf(uid)}: 2 hours in one session. Legend!`);
+  const dayGoal = getDayGoalSecs(uid, now);
+  if (dayGoal && sumSecs(sessionsFor(uid).filter(s => s.date === today)) >= dayGoal)
+    celebrateOnce(`ww_cele_day_${uid}_${today}`, '🎯', `${nameOf(uid)} hit today's goal!`);
+  const wkGoal = getWeekGoalSecs(uid, wk);
+  if (wkGoal && weekSecsFor(uid, wk) >= wkGoal)
+    celebrateOnce(`ww_cele_week_${uid}_${wk}`, '🏆', `${nameOf(uid)} crushed the weekly goal!`);
+}
+
+function checkBreak() {
+  USERS.forEach(uid => {
+    const t = getTimer(uid);
+    if (!t.running || t.deviceId !== DEVICE_ID || t.pausedAt || t.pendingStop) return;
+    const key = `ww_break_${uid}`;
+    let b = lsGet(key, null);
+    if (!b || b.start !== t.startTime) { b = { start: t.startTime, last: new Date(t.startTime).getTime() }; lsSet(key, b); }
+    if (Date.now() - b.last >= BREAK_MIN * 60000) {
+      b.last = Date.now(); lsSet(key, b);
+      const msg = `${nameOf(uid)}, you've been at it ${fmtH(elapsedFor(uid))}. Stand up, stretch, grab some water!`;
+      showToast('🧘', msg, 15000);
+      sendNotification('🧘 Time for a stretch break', msg);
+    }
+  });
+}
+
+/* ─── Focus together ───────────────────────────────────────────── */
+function openFocusModal() { openOverlay('focus-modal'); }
+function startFocus(mins) {
+  const uid = me();
+  pushFun({ focus: { startAt: Date.now(), mins, by: uid } });
+  if (!getTimer(uid).running) doStart(uid);
+  closeOverlay('focus-modal');
+  showToast('🎯', `${mins}-minute focus block started for you and ${nameOf(partnerOf(uid))}`, 4000);
+}
+function endFocus() { pushFun({ focus: null }); }
+
+function updateFocus() {
+  const bar = el('focus-bar');
+  if (!bar) return;
+  const f = fun.focus;
+  if (!f || !f.startAt) { bar.classList.remove('visible'); return; }
+  const end = f.startAt + f.mins * 60000, left = end - Date.now();
+  if (left < -60000) {                       // long finished: tidy up
+    bar.classList.remove('visible');
+    if (f.by === me()) pushFun({ focus: null });
+    return;
+  }
+  bar.classList.add('visible');
+  if (left <= 0) {
+    el('focus-title').textContent = '🎉 Focus block done!';
+    el('focus-clock').textContent = '00:00';
+    el('focus-fill').style.width = '100%';
+    if (left > -60000) {
+      const key = `ww_focus_done_${f.startAt}`;
+      if (!lsGet(key, false)) {
+        lsSet(key, true);
+        confetti();
+        showToast('🎯', `${f.mins} focused minutes together. Nice teamwork!`, 7000);
+        sendNotification('🎯 Focus block done!', 'Nice teamwork. Take a breather.');
+      }
+    }
+    return;
+  }
+  const s = Math.ceil(left / 1000);
+  el('focus-title').textContent = `🎯 ${nameOf(USERS[0])} & ${nameOf(USERS[1])} are focusing · started by ${nameOf(f.by)}`;
+  el('focus-clock').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+  el('focus-fill').style.width = `${Math.min(100, (1 - left / (f.mins * 60000)) * 100)}%`;
+}
+
+/* ─── Recap ────────────────────────────────────────────────────── */
+function buildRecap(uid) {
+  const now = new Date(), today = dateKey(now), wk = weekKey(now);
+  const mine = sessionsFor(uid);
+  const todayS = mine.filter(s => s.date === today);
+  const day = sumSecs(todayS), dayGoal = getDayGoalSecs(uid, now);
+  const wkSecs = weekSecsFor(uid, wk), wkGoal = getWeekGoalSecs(uid, wk);
+  const longest = Math.max(0, ...todayS.map(s => s.durationSeconds || 0));
+  const pct = (a, b) => b ? ` (${Math.round(a / b * 100)}%)` : '';
+
+  const tagTot = {};
+  todayS.filter(s => !s.live).forEach(s => {
+    const entries = sessionTagMap[s.id] || [];
+    if (entries.length === 1 && !entries[0].minutes) tagTot[entries[0].tagId] = (tagTot[entries[0].tagId] || 0) + s.durationSeconds;
+    else entries.forEach(e => { if (e.minutes > 0) tagTot[e.tagId] = (tagTot[e.tagId] || 0) + e.minutes * 60; });
+  });
+  const topTags = Object.entries(tagTot).filter(([id]) => getTagById(id)).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([id, secs]) => `${getTagById(id).name} ${fmtH(secs)}`);
+  const notes = todayS.map(s => (s.note || '').trim()).filter(Boolean);
+
+  const lines = [
+    `WorkWatch recap · ${now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}`,
+    nameOf(uid), '',
+    dayGoal ? `⏱ Today: ${fmtH(day)} of ${fmtH(dayGoal)} goal${pct(day, dayGoal)}${day >= dayGoal ? ' ✅' : ''}`
+            : `⏱ Today: ${fmtH(day)} (scheduled day off)`,
+    `🧩 Sessions: ${todayS.length}${todayS.length ? ` · longest ${fmtH(longest)}` : ''}`
+  ];
+  if (topTags.length) lines.push(`🏷 Top tags: ${topTags.join(', ')}`);
+  lines.push(`📅 This week: ${fmtH(wkSecs)} of ${fmtH(wkGoal)}${pct(wkSecs, wkGoal)}`);
+  lines.push(`🔥 Team streak: ${teamStreak()} day${teamStreak() === 1 ? '' : 's'}`);
+  if (fun.status[uid]) lines.push(`💬 Working on: ${fun.status[uid]}`);
+  if (notes.length) { lines.push('', '📝 Notes:'); notes.forEach(n => lines.push(`• ${n}`)); }
+  return lines.join('\n');
+}
+function openRecap() {
+  el('recap-text').value = buildRecap(me());
+  el('recap-copy').textContent = 'Copy';
+  openOverlay('recap-modal');
+}
+function copyRecap() {
+  const ta = el('recap-text');
+  const done = () => { el('recap-copy').textContent = 'Copied ✓'; setTimeout(() => { el('recap-copy').textContent = 'Copy'; }, 1500); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); document.execCommand('copy'); done(); });
+  else { ta.select(); document.execCommand('copy'); done(); }
+}
+
+/* ─── Meme of the day ──────────────────────────────────────────── */
+let memeLoading = false, memeBroken = null, memeShown = null;
+function hashStr(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function dayIndex() { return Math.floor(new Date(dateKey(new Date()) + 'T12:00:00').getTime() / 86400000); }
+
+async function ensureDailyMeme(force = false) {
+  const today = dateKey(new Date());
+  if (!force && fun.meme && fun.meme.date === today) return;
+  if (memeLoading) return;
+  memeLoading = true;
+  let pick = null;
+  for (const sub of MEME_SUBS) {
+    try {
+      const r = await fetch(`https://meme-api.com/gimme/${sub}/25`);
+      if (!r.ok) continue;
+      const j = await r.json();
+      const ok = (j.memes || []).filter(m => !m.nsfw && !m.spoiler && /\.(jpe?g|png|gif|webp)$/i.test(m.url || '') && m.url !== fun.meme?.url);
+      if (!ok.length) continue;
+      const m = ok[(force ? Math.random() * ok.length | 0 : hashStr(today) % ok.length)];
+      pick = { date: today, url: m.url, title: m.title || '', link: m.postLink || '', sub: m.subreddit || sub };
+      break;
+    } catch {}
+  }
+  if (!pick) pick = { date: today, joke: force ? Math.random() * WORK_JOKES.length | 0 : dayIndex() % WORK_JOKES.length };
+  memeLoading = false;
+  if (force || !(fun.meme && fun.meme.date === today)) pushFun({ meme: pick });
+}
+function shuffleMeme() { setHtml('meme-body', '<div class="empty-state">Finding a fresh one…</div>'); memeShown = null; ensureDailyMeme(true); }
+function memeFailed(url) { memeBroken = url; memeShown = null; renderMeme(); }
+
+function renderMeme() {
+  const body = el('meme-body');
+  if (!body) return;
+  const today = dateKey(new Date());
+  const m = fun.meme && fun.meme.date === today ? fun.meme : null;
+  el('meme-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const useImg = m && m.url && memeBroken !== m.url;
+  const key = useImg ? m.url : `joke:${m?.joke ?? dayIndex() % WORK_JOKES.length}`;
+  if (memeShown === key) return;          // don't reload the picture every render
+  memeShown = key;
+  const shuffle = `<button class="btn btn-ghost btn-xs" onclick="shuffleMeme()" title="Pick a different one for both of you">🔀 New one</button>`;
+  if (useImg) {
+    body.innerHTML = `
+      ${m.title ? `<div class="meme-title">${esc(m.title)}</div>` : ''}
+      <img class="meme-img" src="${esc(m.url)}" alt="${esc(m.title || 'Meme of the day')}" referrerpolicy="no-referrer"
+           onerror="memeFailed(this.getAttribute('src'))">
+      <div class="meme-foot">${m.link ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">via r/${esc(m.sub)}</a>` : '<span></span>'}${shuffle}</div>`;
+  } else {
+    const j = WORK_JOKES[(m?.joke ?? dayIndex()) % WORK_JOKES.length];
+    body.innerHTML = `<div class="meme-joke"><span class="big">${j.e}</span>${esc(j.t)}</div>
+      <div class="meme-foot"><span>Today's work joke</span>${shuffle}</div>`;
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────
    🚀  INIT
    ───────────────────────────────────────────────────────────────── */
@@ -2757,6 +3502,8 @@ function init() {
   if (!fbReady) {
     el('firebase-banner')?.classList.add('visible');
     setSync('local');
+    funLoaded = true;
+    setTimeout(() => ensureDailyMeme(), 300);
   } else {
     Object.values(pending).forEach(pushSession);         // retry anything not yet uploaded
     if (carryOver) setTimer(carryOver, {});               // share the carried-over timer
