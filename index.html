@@ -811,6 +811,49 @@
       flex-shrink: 0;
       white-space: nowrap;
     }
+
+    /* ═══════════════════════════════════════════════
+       v3 ADDITIONS — sync pill, review-on-stop, live totals, per-week hours
+    ═══════════════════════════════════════════════ */
+    .sync-pill {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px;
+      border: 1px solid var(--border); color: var(--text2);
+      white-space: nowrap; cursor: default; user-select: none;
+    }
+    .sync-pill.ok         { color: var(--green); }
+    .sync-pill.offline,
+    .sync-pill.connecting { color: var(--orange); }
+    .sync-pill.blocked    { color: var(--red); border-color: var(--red); cursor: pointer; }
+    .sync-pill.local      { color: var(--orange); }
+
+    .overlay .modal { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+    .dur-inputs { display: flex; align-items: center; gap: 6px; }
+    .dur-inputs input { width: 84px !important; }
+    .dur-inputs span { color: var(--text2); font-size: 13px; }
+
+    .review-quick { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 14px; }
+    .review-warn { font-size: 12px; color: var(--orange); margin: -4px 0 14px; line-height: 1.45; }
+    .review-warn.err { color: var(--red); }
+    .review-warn:empty { display: none; }
+
+    .field input[type="datetime-local"] { color-scheme: dark; }
+
+    .live-row .session-dur { color: var(--green); }
+    .live-secs { font-size: .62em; color: var(--text2); font-weight: 500; margin-left: 2px; }
+
+    .custom-week {
+      font-size: 10px; color: var(--orange); border: 1px solid var(--orange);
+      border-radius: 4px; padding: 0 5px; margin-left: 2px; white-space: nowrap;
+    }
+
+    /* Let the day's numbers + "behind/ahead" fit instead of spilling off the edge */
+    .week-right { width: auto; min-width: 110px; }
+    .week-bar-track { min-width: 40px; }
+
+    /* Review modal: stack Started/Ended so the date pickers fit */
+    #review-modal .field-row { flex-direction: column; gap: 0; }
+    .field-row .field { min-width: 0; }
   </style>
 </head>
 <body>
@@ -822,7 +865,7 @@
   <div class="mini-name" id="mini-name">Porter</div>
   <div class="mini-clock" id="mini-clock">00:00:00</div>
   <div class="mini-btns">
-    <button class="btn btn-primary btn-sm" id="mini-start-btn" onclick="miniToggle()">▶ Start</button>
+    <button class="btn btn-primary btn-sm" id="mini-start-btn" onclick="toggleTimer()">▶ Start</button>
     <button class="btn btn-ghost btn-xs" onclick="openFull()" title="Open full window">↑ Full</button>
   </div>
   <div id="mini-check-bar" onclick="respondStillWorking(true)">
@@ -839,6 +882,7 @@
   <div class="header">
     <div class="logo">⏱ WorkWatch</div>
     <div style="display:flex; align-items:center; gap:10px;">
+      <span class="sync-pill connecting" id="sync-pill" onclick="explainSync()">● Connecting…</span>
       <div class="user-switch">
         <button class="user-tab active" id="tab-porter"   onclick="switchUser('porter')">Porter</button>
         <button class="user-tab"        id="tab-bethany"  onclick="switchUser('bethany')">Bethany</button>
@@ -904,6 +948,7 @@
         <button class="week-nav-btn" onclick="shiftWeek(-1)" title="Previous week">‹</button>
         <span class="week-nav-label" id="week-nav-label"></span>
         <button class="week-nav-btn" onclick="shiftWeek(1)" title="Next week" id="week-nav-next">›</button>
+        <button class="week-nav-btn" onclick="openWeekHours()" title="Change the hours for just this week (day off, holiday)" style="margin-left:4px">✎ Hours</button>
       </div>
     </div>
     <div class="week-view-wrap" id="week-view"></div>
@@ -927,9 +972,9 @@
         <input type="date" id="log-date-picker" onchange="jumpToLogDay(this.value)" style="
           background:var(--surface2);border:1px solid var(--border);color:var(--text2);
           border-radius:6px;padding:3px 6px;font-size:11px;cursor:pointer;font-family:inherit;
-          width:120px;">
+          width:120px;color-scheme:dark;">
         <button class="week-nav-btn" onclick="shiftLogDay(1)" title="Next day" id="log-day-next">›</button>
-        <select id="log-user-select" onchange="renderLogForDay()" style="
+        <select id="log-user-select" onchange="renderLog()" style="
           background: var(--surface2); border: 1px solid var(--border); color: var(--text2);
           border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer;">
           <option value="current">Current user</option>
@@ -948,16 +993,64 @@
 <!-- ═══════════════════════════════════════════════════════════════
      STILL WORKING? MODAL
 ═══════════════════════════════════════════════════════════════ -->
-<div class="overlay" id="still-working-modal">
+<div class="overlay" id="still-working-modal" data-sticky="1">
   <div class="modal" id="still-working-box">
     <div class="emoji">⏰</div>
     <h2>Still working?</h2>
     <p class="sub">
-      Your timer is <strong style="color:var(--orange)">paused</strong>. If you've been working this whole time, click <em>Still Working</em> and the clock will jump to the actual elapsed time. If you stepped away, click <em>Stop Timer</em> to save only up to this point.
+      Your timer is <strong style="color:var(--orange)">paused</strong>. If you've been working this whole time, click <em>Still Working</em> and the clock will jump to the actual elapsed time. If you stepped away, click <em>Stop Timer</em> and you'll get to check the time before it's saved.
     </p>
     <div style="display:flex; gap:12px; justify-content:center; margin-bottom:4px;">
       <button class="btn btn-danger"   onclick="respondStillWorking(false)">⏹ Stop Timer</button>
       <button class="btn btn-primary"  onclick="respondStillWorking(true)">✓ Still Working</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     REVIEW-ON-STOP MODAL  (check/fix time before it's saved)
+═══════════════════════════════════════════════════════════════ -->
+<div class="overlay" id="review-modal" data-sticky="1">
+  <div class="modal" style="max-width:450px">
+    <h2 id="review-title">Done for now?</h2>
+    <p class="sub">Check this before it's added to your totals. If you left the timer running, fix the end time or the hours worked.</p>
+
+    <div class="field-row">
+      <div class="field">
+        <label>Started</label>
+        <input type="datetime-local" id="review-start" oninput="reviewFromTimes()">
+      </div>
+      <div class="field">
+        <label>Ended</label>
+        <input type="datetime-local" id="review-end" oninput="reviewFromTimes()">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Time worked</label>
+      <div class="dur-inputs">
+        <input type="number" id="review-h" min="0" max="48" step="1" oninput="reviewFromDuration()"><span>hours</span>
+        <input type="number" id="review-m" min="0" max="59" step="1" oninput="reviewFromDuration()"><span>min</span>
+      </div>
+    </div>
+
+    <div class="review-quick">
+      <button class="btn btn-ghost btn-xs" onclick="reviewTrimEnd(15)">End 15m earlier</button>
+      <button class="btn btn-ghost btn-xs" onclick="reviewTrimEnd(30)">30m earlier</button>
+      <button class="btn btn-ghost btn-xs" onclick="reviewTrimEnd(60)">1h earlier</button>
+      <button class="btn btn-ghost btn-xs" onclick="reviewReset()">↺ Reset</button>
+    </div>
+    <div class="review-warn" id="review-warn"></div>
+
+    <div class="field">
+      <label>Note <span style="font-weight:400">(optional)</span></label>
+      <input type="text" id="review-note" placeholder="e.g. Client calls, deep work…">
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" style="margin-right:auto" onclick="reviewDiscard()" title="Throw this session away">🗑 Discard</button>
+      <button class="btn btn-ghost"   onclick="reviewKeepRunning()">Keep running</button>
+      <button class="btn btn-primary" onclick="reviewSave()">Save time</button>
     </div>
   </div>
 </div>
@@ -980,17 +1073,17 @@
 
     <div class="field">
       <label>Date</label>
-      <input type="date" id="manual-date">
+      <input type="date" id="manual-date" style="color-scheme:dark">
     </div>
 
     <div class="field-row">
       <div class="field">
         <label>Start Time</label>
-        <input type="time" id="manual-start">
+        <input type="time" id="manual-start" style="color-scheme:dark">
       </div>
       <div class="field">
         <label>End Time</label>
-        <input type="time" id="manual-end">
+        <input type="time" id="manual-end" style="color-scheme:dark">
       </div>
     </div>
 
@@ -1012,7 +1105,7 @@
 <div class="overlay" id="settings-modal">
   <div class="modal">
     <h2>Settings</h2>
-    <p class="sub">Changes are saved automatically to this browser.</p>
+    <p class="sub">Saved to Firebase, so both computers share them.</p>
 
     <div class="field-row">
       <div class="field">
@@ -1031,31 +1124,19 @@
     </div>
     <p class="setting-note">How often the "Still working?" prompt appears. Default: 60 min.</p>
 
-    <!-- Per-user weekly schedules -->
+    <!-- Per-user STANDARD weeks (used for every week that hasn't been changed) -->
     <div class="sched-section">
-      <div class="sched-user-label" style="color:var(--accent-lt)" id="sched-lbl-porter">Porter's Weekly Schedule (hours/day)</div>
-      <div class="sched-grid">
-        <div class="sched-day"><label>Mon</label><input type="number" id="sched-porter-mon" min="0" max="24" step="0.5" value="8" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Tue</label><input type="number" id="sched-porter-tue" min="0" max="24" step="0.5" value="8" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Wed</label><input type="number" id="sched-porter-wed" min="0" max="24" step="0.5" value="8" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Thu</label><input type="number" id="sched-porter-thu" min="0" max="24" step="0.5" value="8" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Fri</label><input type="number" id="sched-porter-fri" min="0" max="24" step="0.5" value="8" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Sat</label><input type="number" id="sched-porter-sat" min="0" max="24" step="0.5" value="0" oninput="updateSchedTotal('porter')"></div>
-        <div class="sched-day"><label>Sun</label><input type="number" id="sched-porter-sun" min="0" max="24" step="0.5" value="0" oninput="updateSchedTotal('porter')"></div>
-      </div>
-      <div class="sched-total">Weekly target: <span id="sched-total-porter">40h</span></div>
+      <p class="setting-note" style="margin-bottom:12px">
+        <strong>Standard week</strong> — used for every week unless you change that one week with
+        <em>✎ Hours</em> on Week at a Glance (for a day off or a holiday).
+      </p>
+      <div class="sched-user-label" style="color:var(--accent-lt)" id="sched-lbl-porter">Porter's standard week (hours/day)</div>
+      <div class="sched-grid" id="sched-grid-porter"></div>
+      <div class="sched-total">Weekly target: <span id="sched-total-porter">32.5h</span></div>
 
-      <div class="sched-user-label" style="color:var(--accent2)" id="sched-lbl-bethany">Bethany's Weekly Schedule (hours/day)</div>
-      <div class="sched-grid">
-        <div class="sched-day"><label>Mon</label><input type="number" id="sched-bethany-mon" min="0" max="24" step="0.5" value="6" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Tue</label><input type="number" id="sched-bethany-tue" min="0" max="24" step="0.5" value="6" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Wed</label><input type="number" id="sched-bethany-wed" min="0" max="24" step="0.5" value="6" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Thu</label><input type="number" id="sched-bethany-thu" min="0" max="24" step="0.5" value="6" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Fri</label><input type="number" id="sched-bethany-fri" min="0" max="24" step="0.5" value="6" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Sat</label><input type="number" id="sched-bethany-sat" min="0" max="24" step="0.5" value="4" oninput="updateSchedTotal('bethany')"></div>
-        <div class="sched-day"><label>Sun</label><input type="number" id="sched-bethany-sun" min="0" max="24" step="0.5" value="4" oninput="updateSchedTotal('bethany')"></div>
-      </div>
-      <div class="sched-total">Weekly target: <span id="sched-total-bethany">38h</span></div>
+      <div class="sched-user-label" style="color:var(--accent2)" id="sched-lbl-bethany">Bethany's standard week (hours/day)</div>
+      <div class="sched-grid" id="sched-grid-bethany"></div>
+      <div class="sched-total">Weekly target: <span id="sched-total-bethany">32.5h</span></div>
     </div>
 
     <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
@@ -1069,10 +1150,28 @@
   </div>
 </div>
 
-
 <!-- ═══════════════════════════════════════════════════════════════
-     JAVASCRIPT
+     THIS-WEEK HOURS MODAL  (per-week override)
 ═══════════════════════════════════════════════════════════════ -->
+<div class="overlay" id="week-hours-modal">
+  <div class="modal" style="max-width:440px">
+    <h2 id="wh-title">Hours for this week</h2>
+    <p class="sub" id="wh-sub"></p>
+    <div class="sched-grid" id="wh-grid"></div>
+    <div class="sched-total">Week goal: <span id="wh-total">32.5h</span>
+      <span id="wh-std" style="color:var(--text2);font-weight:400;margin-left:6px"></span></div>
+    <p class="setting-note" style="margin-top:12px">
+      Only this week changes. Every other week, past and future, keeps its own hours,
+      and the monthly goal adds up each week on its own.
+    </p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" style="margin-right:auto" onclick="resetWeekHours()">↺ Use standard week</button>
+      <button class="btn btn-ghost"   onclick="closeOverlay('week-hours-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveWeekHours()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══════════════════════════════════════════════════════════════
      EDIT SESSION MODAL
 ═══════════════════════════════════════════════════════════════ -->
@@ -1085,16 +1184,16 @@
 
     <div class="field">
       <label>Date</label>
-      <input type="date" id="edit-date">
+      <input type="date" id="edit-date" style="color-scheme:dark">
     </div>
     <div class="field-row">
       <div class="field">
         <label>Start Time</label>
-        <input type="time" id="edit-start">
+        <input type="time" id="edit-start" style="color-scheme:dark">
       </div>
       <div class="field">
         <label>End Time</label>
-        <input type="time" id="edit-end">
+        <input type="time" id="edit-end" style="color-scheme:dark">
       </div>
     </div>
     <div class="field">
@@ -1118,7 +1217,7 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════
-     TAG SESSION MODAL  (appears after timer stops)
+     TAG SESSION MODAL  (appears after a session is saved)
 ═══════════════════════════════════════════════════════════════ -->
 <div class="overlay" id="tag-session-modal">
   <div class="modal" style="max-width:440px">
@@ -1153,7 +1252,7 @@
     <div id="tag-mgr-list"></div>
     <button class="btn btn-ghost btn-sm" onclick="addNewTag()" style="margin-top:10px;width:100%">＋ Add Tag</button>
     <div class="modal-footer">
-      <button class="btn btn-primary" onclick="closeOverlay('tag-manager-modal');renderStats()">Done</button>
+      <button class="btn btn-primary" onclick="closeOverlay('tag-manager-modal');renderAll()">Done</button>
     </div>
   </div>
 </div>
@@ -1163,11 +1262,6 @@
 
 /* ─────────────────────────────────────────────────────────────────
    ⚙️  FIREBASE CONFIGURATION
-   ─────────────────────────────────────────────────────────────────
-   1. Go to https://console.firebase.google.com
-   2. Create (or open) a project
-   3. Add a Web App → copy the config object below
-   4. In Firestore, create a database (test mode is fine to start)
    ───────────────────────────────────────────────────────────────── */
 const FIREBASE_CONFIG = {
   apiKey:            "AIzaSyD0IxbF20aZlJxvaugsNWOv5FlWKzQ1KHs",
@@ -1180,71 +1274,32 @@ const FIREBASE_CONFIG = {
 };
 
 /* ─────────────────────────────────────────────────────────────────
-   🔥  FIREBASE INIT
+   HOW DATA FLOWS (v3)
+   • Every session for BOTH people lives in Firestore `sessions`.
+     One live listener keeps an in-memory copy; every screen is drawn
+     from that copy, so there are no racing server lookups and the list
+     never blanks out.
+   • Each person's running timer lives in Firestore `meta/timers`, so
+     either computer can see (and stop) either timer live.
+   • Weekly goals: a "standard week" per person, plus optional
+     overrides for single weeks (`weekOverrides[user]["2026-W51"]`).
+     Monthly goal = sum of each day's goal in the month.
    ───────────────────────────────────────────────────────────────── */
-let db = null;
-let fbReady = false;
 
-function initFirebase() {
-  if (FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY') return; // placeholder — skip
-  try {
-    firebase.initializeApp(FIREBASE_CONFIG);
-    db = firebase.firestore();
-    // Enable offline persistence
-    db.enablePersistence().catch(() => {});
-    fbReady = true;
+const USERS = ['porter', 'bethany'];
+const DAYS  = ['mon','tue','wed','thu','fri','sat','sun'];
+const DAY_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DEFAULT_STANDARD = { mon:6.5, tue:6.5, wed:6.5, thu:6.5, fri:6.5, sat:0, sun:0 }; // 32.5 h
 
-    // ── Real-time listener: sync sessions across devices ──
-    db.collection('sessions').onSnapshot(snap => {
-      // Rebuild localStorage from Firestore (source of truth)
-      const all = [];
-      snap.docs.forEach(d => {
-        const data = d.data();
-        if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
-        if (data.endTime?.toDate)   data.endTime   = data.endTime.toDate().toISOString();
-        all.push(data);
-      });
-      lsSet(LS_SESSIONS, all);
-      if (!isMini) { renderStats(); renderLogDay(); }
-    }, err => console.warn('Session listener error:', err));
-
-    // ── Sync tags to/from Firestore ──
-    db.collection('meta').doc('tags').onSnapshot(snap => {
-      if (snap.exists) {
-        const data = snap.data();
-        if (data.tags) { tags = data.tags; lsSet(LS_TAGS, tags); }
-        if (data.sessionTagMap) { sessionTagMap = data.sessionTagMap; lsSet(LS_SESS_TAGS, sessionTagMap); }
-      }
-    }, () => {});
-
-    // ── Sync settings to/from Firestore ──
-    db.collection('meta').doc('settings').onSnapshot(snap => {
-      if (snap.exists) {
-        const saved = snap.data();
-        if (saved.schedules) {
-          saved.schedules.porter  = { ...DEFAULT_SCHEDULES.porter,  ...(saved.schedules.porter  || {}) };
-          saved.schedules.bethany = { ...DEFAULT_SCHEDULES.bethany, ...(saved.schedules.bethany || {}) };
-        }
-        settings = { ...settings, ...saved };
-        lsSet(LS_SETTINGS, settings);
-        applyNames();
-        if (!isMini) renderStats();
-      }
-    }, () => {});
-
-  } catch (e) {
-    console.warn('Firebase init error:', e.message);
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────────
-   💾  LOCAL STORAGE  (primary when Firebase not configured)
-   ───────────────────────────────────────────────────────────────── */
 const LS_SESSIONS  = 'ww_sessions_v2';
 const LS_STATE     = 'ww_state_v2';
 const LS_SETTINGS  = 'ww_settings_v1';
 const LS_TAGS      = 'ww_tags_v1';
-const LS_SESS_TAGS = 'ww_session_tags_v1'; // { sessionId: [{tagId, minutes}] }
+const LS_SESS_TAGS = 'ww_session_tags_v1';
+const LS_TIMERS    = 'ww_timers_v3';
+const LS_PENDING   = 'ww_pending_v3';
+const LS_DEVICE    = 'ww_device_id';
+const LS_MIGRATED  = 'ww_migrated_v3';
 
 function lsGet(key, fallback = null) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -1253,344 +1308,293 @@ function lsSet(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
 }
 
-/* ─────────────────────────────────────────────────────────────────
-   ⚙️  SETTINGS
-   ───────────────────────────────────────────────────────────────── */
-const DAYS = ['mon','tue','wed','thu','fri','sat','sun'];
-const DEFAULT_SCHEDULES = {
-  porter:  { mon:8, tue:8, wed:8, thu:8, fri:8, sat:0, sun:0 },
-  bethany: { mon:6, tue:6, wed:6, thu:6, fri:6, sat:4, sun:4 }
-};
+const isMini = new URLSearchParams(location.search).get('mini') === '1';
+const DEVICE_ID = (() => {
+  let id = lsGet(LS_DEVICE);
+  if (!id) { id = 'dev_' + Math.random().toString(36).slice(2, 10); lsSet(LS_DEVICE, id); }
+  return id;
+})();
 
-let settings = {
-  names:            { porter: 'Porter', bethany: 'Bethany' },
-  checkIntervalMin: 60,
-  schedules:        { porter: {...DEFAULT_SCHEDULES.porter}, bethany: {...DEFAULT_SCHEDULES.bethany} }
-};
+/* ─────────────────────────────────────────────────────────────────
+   📶  SYNC STATUS PILL
+   ───────────────────────────────────────────────────────────────── */
+let syncKind = 'connecting';
+function setSync(kind) {
+  syncKind = kind;
+  const pill = el('sync-pill');
+  if (!pill) return;
+  const labels = {
+    ok:         ['● Synced',        'Connected to Firebase. Both computers see the same data.'],
+    connecting: ['● Connecting…',   'Connecting to Firebase…'],
+    offline:    ['● Offline',       'No connection right now. Your time is saved on this computer and will sync when you are back online.'],
+    blocked:    ['⚠ Sync blocked',  'Firebase is refusing access (permission denied). Click for how to fix.'],
+    local:      ['● This computer only', 'Firebase is not configured — data stays on this computer.']
+  };
+  const [txt, tip] = labels[kind] || labels.connecting;
+  pill.textContent = txt;
+  pill.title = tip;
+  pill.className = `sync-pill ${kind}`;
+}
+function explainSync() {
+  if (syncKind !== 'blocked') return;
+  alert(
+    'Firebase is blocking WorkWatch (permission denied).\n\n' +
+    'This usually means the Firestore "test mode" rules expired (they only last 30 days).\n\n' +
+    'Fix: Firebase Console → Firestore Database → Rules, and make sure the rules allow read/write ' +
+    'for the sessions and meta collections, then Publish.\n\n' +
+    'Until then, your time is still saved on this computer and will upload once access is restored.'
+  );
+}
+function onFsError(err) {
+  if (err && err.code === 'permission-denied') setSync('blocked');
+  else console.warn('Firestore:', err?.message || err);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   ⚙️  SETTINGS  (names, check interval, standard weeks, week overrides)
+   ───────────────────────────────────────────────────────────────── */
+let settings = normalizeSettings({}).s;
+
+function cleanSched(src) {
+  const out = {};
+  DAYS.forEach(d => { const v = parseFloat(src?.[d]); out[d] = Number.isFinite(v) && v >= 0 ? v : 0; });
+  return out;
+}
+
+// Returns { s, migrated } — migrated=true when upgrading from the old single-schedule format
+function normalizeSettings(raw) {
+  raw = raw || {};
+  const s = { ...raw };
+  s.names = { porter: 'Porter', bethany: 'Bethany', ...(raw.names || {}) };
+  s.checkIntervalMin = Number(raw.checkIntervalMin) || 60;
+  const migrated = raw.scheduleVersion !== 2;
+  s.standard = {};
+  s.weekOverrides = {};
+  USERS.forEach(u => {
+    // Old versions had one schedule that silently rewrote every week. Start fresh
+    // from the 32.5h standard instead of guessing which week those edits were for.
+    s.standard[u] = migrated ? { ...DEFAULT_STANDARD } : cleanSched({ ...DEFAULT_STANDARD, ...(raw.standard?.[u] || {}) });
+    s.weekOverrides[u] = {};
+    Object.entries(raw.weekOverrides?.[u] || {}).forEach(([wk, sch]) => { s.weekOverrides[u][wk] = cleanSched(sch); });
+  });
+  s.scheduleVersion = 2;
+  return { s, migrated };
+}
 
 function loadSettings() {
-  const saved = lsGet(LS_SETTINGS, {});
-  // Deep merge schedules so partial saves don't lose days
-  if (saved.schedules) {
-    saved.schedules.porter  = { ...DEFAULT_SCHEDULES.porter,  ...(saved.schedules.porter  || {}) };
-    saved.schedules.bethany = { ...DEFAULT_SCHEDULES.bethany, ...(saved.schedules.bethany || {}) };
-  }
-  settings = { ...settings, ...saved };
-  if (!settings.names)     settings.names     = { porter: 'Porter', bethany: 'Bethany' };
-  if (!settings.schedules) settings.schedules = { porter: {...DEFAULT_SCHEDULES.porter}, bethany: {...DEFAULT_SCHEDULES.bethany} };
-  applyNames();
+  settings = normalizeSettings(lsGet(LS_SETTINGS, {})).s;
+  lsSet(LS_SETTINGS, settings);
+}
+
+function pushSettings() {
+  lsSet(LS_SETTINGS, settings);
+  broadcast({ type: 'settings' });
+  if (fbReady) db.collection('meta').doc('settings').set(JSON.parse(JSON.stringify(settings))).catch(onFsError);
 }
 
 function applyNames() {
-  el('tab-porter').textContent  = settings.names.porter;
-  el('tab-bethany').textContent = settings.names.bethany;
-  // Keep schedule labels in sync with names
-  const lp = el('sched-lbl-porter'),  lb = el('sched-lbl-bethany');
-  if (lp) lp.textContent = `${settings.names.porter}'s Weekly Schedule (hours/day)`;
-  if (lb) lb.textContent = `${settings.names.bethany}'s Weekly Schedule (hours/day)`;
+  const n = settings.names;
+  if (el('tab-porter'))  el('tab-porter').textContent  = n.porter;
+  if (el('tab-bethany')) el('tab-bethany').textContent = n.bethany;
+  const lp = el('sched-lbl-porter'), lb = el('sched-lbl-bethany');
+  if (lp) lp.textContent = `${n.porter}'s standard week (hours/day)`;
+  if (lb) lb.textContent = `${n.bethany}'s standard week (hours/day)`;
+  const mu = el('manual-user');
+  if (mu) { mu.options[0].textContent = n.porter; mu.options[1].textContent = n.bethany; }
 }
+
+function schedGridHtml(prefix, sched, onInput) {
+  return DAYS.map((d, i) => `
+    <div class="sched-day"><label>${DAY_LABELS[i]}</label>
+      <input type="number" id="${prefix}-${d}" min="0" max="24" step="0.25"
+             value="${sched?.[d] ?? 0}" oninput="${onInput}"></div>`).join('');
+}
+function readSchedGrid(prefix) {
+  const out = {};
+  DAYS.forEach(d => { out[d] = parseFloat(el(`${prefix}-${d}`)?.value) || 0; });
+  return cleanSched(out);
+}
+function schedTotal(sched) { return DAYS.reduce((a, d) => a + (Number(sched?.[d]) || 0), 0); }
+function fmtHours(h) { return `${Number.isInteger(h) ? h : +h.toFixed(2)}h`; }
 
 function openSettings() {
   el('name-user1').value     = settings.names.porter;
   el('name-user2').value     = settings.names.bethany;
   el('check-interval').value = settings.checkIntervalMin;
-  // Populate schedule grids
-  ['porter','bethany'].forEach(uid => {
-    DAYS.forEach(d => {
-      const inp = el(`sched-${uid}-${d}`);
-      if (inp) inp.value = settings.schedules[uid]?.[d] ?? 0;
-    });
-    updateSchedTotal(uid);
+  USERS.forEach(u => {
+    el(`sched-grid-${u}`).innerHTML = schedGridHtml(`sched-${u}`, settings.standard[u], `updateSchedTotal('${u}')`);
+    updateSchedTotal(u);
   });
   openOverlay('settings-modal');
+}
+
+function updateSchedTotal(uid) {
+  const span = el(`sched-total-${uid}`);
+  if (span) span.textContent = fmtHours(schedTotal(readSchedGrid(`sched-${uid}`)));
 }
 
 function saveSettings() {
   settings.names.porter     = el('name-user1').value.trim() || 'Porter';
   settings.names.bethany    = el('name-user2').value.trim() || 'Bethany';
   settings.checkIntervalMin = parseInt(el('check-interval').value) || 60;
-  // Read schedule grids
-  ['porter','bethany'].forEach(uid => {
-    if (!settings.schedules[uid]) settings.schedules[uid] = {};
-    DAYS.forEach(d => {
-      const inp = el(`sched-${uid}-${d}`);
-      settings.schedules[uid][d] = parseFloat(inp?.value ?? 0) || 0;
-    });
-  });
-  lsSet(LS_SETTINGS, settings);
-  if (fbReady) db.collection('meta').doc('settings').set(settings).catch(console.warn);
+  USERS.forEach(u => { settings.standard[u] = readSchedGrid(`sched-${u}`); });
+  pushSettings();
   applyNames();
   closeOverlay('settings-modal');
-  renderStats();
+  renderAll();
 }
 
-// Live-update the weekly total as user types in schedule grid
-function updateSchedTotal(uid) {
-  const total = DAYS.reduce((sum, d) => sum + (parseFloat(el(`sched-${uid}-${d}`)?.value || 0) || 0), 0);
-  const span = el(`sched-total-${uid}`);
-  if (span) span.textContent = `${total % 1 === 0 ? total : total.toFixed(1)}h`;
+/* ─── Goals (week-by-week) ─────────────────────────────────────── */
+function getWeekSchedule(uid, wk) {
+  return settings.weekOverrides?.[uid]?.[wk] || settings.standard?.[uid] || DEFAULT_STANDARD;
+}
+function hasWeekOverride(uid, wk) { return !!settings.weekOverrides?.[uid]?.[wk]; }
+function getDayGoalSecs(uid, date) {
+  const dow = DAYS[(date.getDay() + 6) % 7];
+  return (Number(getWeekSchedule(uid, weekKey(date))[dow]) || 0) * 3600;
+}
+function getWeekGoalSecs(uid, wk) { return schedTotal(getWeekSchedule(uid, wk)) * 3600; }
+function getMonthGoalSecs(uid, year, month) {
+  let total = 0;
+  const d = new Date(year, month, 1, 12);
+  while (d.getMonth() === month) { total += getDayGoalSecs(uid, d); d.setDate(d.getDate() + 1); }
+  return total;
 }
 
-/* ─────────────────────────────────────────────────────────────────
-   📡  BROADCAST CHANNEL  (cross-window sync)
-   ───────────────────────────────────────────────────────────────── */
-let ch = null;
-try { ch = new BroadcastChannel('workwatch_v3'); ch.onmessage = onBroadcast; } catch {}
-
-function broadcast(msg) { try { ch?.postMessage(msg); } catch {} }
-
-function onBroadcast({ data: msg }) {
-  switch (msg.type) {
-    case 'timer-started':
-      if (msg.startTime) {
-        state.running   = true;
-        state.startTime = msg.startTime;
-        state.userId    = msg.userId;
-        lsSet(LS_STATE, state);
-        startLoop();
-        updateUI();
-      }
-      break;
-    case 'timer-stopped':
-      _stopDisplay();
-      updateUI();
-      if (!isMini) renderStats();
-      break;
-    case 'still-check':
-      showStillWorkingModal();
-      break;
-    case 'still-response':
-      _handleStillInternal(msg.continuing, false);
-      break;
-    case 'stats-changed':
-      if (!isMini) renderStats();
-      break;
-    case 'user-switched':
-      state.userId = msg.userId;
-      lsSet(LS_STATE, state);
-      if (!isMini) {
-        updateUserTabs();
-        renderStats();
-      } else {
-        el('mini-name').textContent = settings.names[state.userId] || state.userId;
-      }
-      break;
-  }
+/* ─── Per-week hours modal ─────────────────────────────────────── */
+let whWeek = null, whUid = null;
+function openWeekHours() {
+  whUid = state.userId;
+  const { mon, sun, wk } = getWeekBounds(viewWeekOffset);
+  whWeek = wk;
+  const fmt = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  el('wh-title').textContent = `${settings.names[whUid]}'s hours for ${fmt(mon)} – ${fmt(sun)}`;
+  el('wh-sub').textContent = hasWeekOverride(whUid, wk)
+    ? 'This week has its own hours. Change them, or switch back to the standard week.'
+    : 'Taking a day off or have a holiday? Set that day to 0 (or fewer hours) for just this week.';
+  el('wh-grid').innerHTML = schedGridHtml('wh', getWeekSchedule(whUid, wk), 'updateWeekHoursTotal()');
+  updateWeekHoursTotal();
+  openOverlay('week-hours-modal');
 }
-
-/* ─────────────────────────────────────────────────────────────────
-   ⏱  STATE
-   ───────────────────────────────────────────────────────────────── */
-let state = { userId: 'porter', running: false, startTime: null, pausedAt: null };
-
-function loadTimerState() {
-  const s = lsGet(LS_STATE, {});
-  state = { ...state, ...s };
-  if (state.running && !state.startTime) state.running = false; // sanity
-  state.pausedAt = null; // always clear AFK pause on reload — resume normally
+function updateWeekHoursTotal() {
+  el('wh-total').textContent = fmtHours(schedTotal(readSchedGrid('wh')));
+  el('wh-std').textContent = `(standard: ${fmtHours(schedTotal(settings.standard[whUid]))})`;
+}
+function saveWeekHours() {
+  const sched = readSchedGrid('wh');
+  const std = settings.standard[whUid];
+  const same = DAYS.every(d => sched[d] === std[d]);
+  if (same) delete settings.weekOverrides[whUid][whWeek];
+  else settings.weekOverrides[whUid][whWeek] = sched;
+  pushSettings();
+  closeOverlay('week-hours-modal');
+  renderAll();
+}
+function resetWeekHours() {
+  delete settings.weekOverrides[whUid][whWeek];
+  pushSettings();
+  closeOverlay('week-hours-modal');
+  renderAll();
 }
 
 /* ─────────────────────────────────────────────────────────────────
-   ⏱  TIMER CORE
+   💽  SESSIONS  (one in-memory store fed by a live Firestore listener)
    ───────────────────────────────────────────────────────────────── */
-let displayLoop = null;
-let hourlyTimeout = null;
+let sessions = new Map();               // id -> session
+let pending  = lsGet(LS_PENDING, {});   // id -> session saved here but not yet confirmed by Firebase
+let legacyLocal = null;                 // old local cache, checked once for sessions that never reached Firebase
 
-const isMini = new URLSearchParams(location.search).get('mini') === '1';
-const WINDOW_ID = Math.random().toString(36).slice(2);
-
-function elapsed() {
-  if (!state.startTime) return 0;
-  if (!state.running && !state.pausedAt) return 0;
-  // When paused (AFK check): freeze at the moment the modal triggered
-  const endpoint = state.pausedAt ? new Date(state.pausedAt).getTime() : Date.now();
-  return Math.floor((endpoint - new Date(state.startTime).getTime()) / 1000);
+function validSession(s) {
+  return s && s.id && USERS.includes(s.userId) && s.startTime && s.endTime && Number.isFinite(s.durationSeconds);
 }
 
-function fmtSecs(s) {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+function loadSessionsCache() {
+  const cached = (lsGet(LS_SESSIONS, []) || []).filter(validSession);
+  sessions = new Map(cached.map(s => [s.id, s]));
+  Object.values(pending).forEach(s => { if (validSession(s)) sessions.set(s.id, s); });
+  if (!lsGet(LS_MIGRATED, false)) legacyLocal = cached;
 }
 
-function fmtHm(totalSecs) {
-  const h = Math.floor(totalSecs / 3600), m = Math.floor((totalSecs % 3600) / 60);
-  return `${h}h ${m}m`;
+function persistSessionsCache() { lsSet(LS_SESSIONS, [...sessions.values()]); }
+
+function toIso(v) { return v?.toDate ? v.toDate().toISOString() : v; }
+function docToSession(d) {
+  const data = d.data();
+  data.startTime = toIso(data.startTime);
+  data.endTime   = toIso(data.endTime);
+  data.savedAt   = toIso(data.savedAt) || null;
+  if (!data.id) data.id = d.id;
+  return data;
 }
 
-function pad(n) { return String(n).padStart(2, '0'); }
+function onSessionsSnapshot(snap) {
+  const fromCache = snap.metadata.fromCache;
+  // Don't wipe what's on screen with an empty cache read while still waiting for the server
+  if (fromCache && snap.empty && sessions.size) return;
 
-function toggleTimer() {
-  state.running ? doStop(true) : doStart();
-}
+  const next = new Map();
+  snap.docs.forEach(d => { const s = docToSession(d); if (validSession(s)) next.set(s.id, s); });
 
-function doStart() {
-  state.running   = true;
-  state.startTime = new Date().toISOString();
-  state.startedBy = WINDOW_ID;
-  lsSet(LS_STATE, state);
-  startLoop();
-  scheduleHourlyCheck(settings.checkIntervalMin * 60 * 1000);
-  updateUI();
-  broadcast({ type: 'timer-started', startTime: state.startTime, userId: state.userId });
-}
-
-function doStop(save = true, usePauseAsEnd = false, skipTagPrompt = false) {
-  if (!state.running) return;
-  const t0     = new Date(state.startTime);
-  // usePauseAsEnd: when stopping from AFK expiry, end at the pause point not now
-  const t1     = (usePauseAsEnd && state.pausedAt) ? new Date(state.pausedAt) : new Date();
-  const userId = state.userId; // capture before _stopDisplay clears state
-  _stopDisplay();
-
-  if (save) {
-    const session = buildSession(userId, t0, t1, '', false);
-    saveSession(session);
-    broadcast({ type: 'timer-stopped' });
-    renderStats();
-    broadcast({ type: 'stats-changed' });
-    // Prompt tag assignment (skip for mini window, very short sessions <30s, or when forced)
-    if (!skipTagPrompt && !isMini && session.durationSeconds >= 30) {
-      openTagModal(session.id);
-    }
+  // One time only: rescue sessions that lived only on this computer (e.g. saved while
+  // Firebase was blocking access) and upload them.
+  if (!fromCache && legacyLocal) {
+    legacyLocal.forEach(s => { if (!next.has(s.id) && !pending[s.id]) pending[s.id] = s; });
+    lsSet(LS_PENDING, pending);
+    legacyLocal = null;
+    lsSet(LS_MIGRATED, true);
+    Object.values(pending).forEach(pushSession);
   }
-  updateUI();
+  if (legacyLocal) legacyLocal.forEach(s => { if (!next.has(s.id)) next.set(s.id, s); });
+  Object.values(pending).forEach(s => next.set(s.id, s));
+
+  sessions = next;
+  persistSessionsCache();
+  setSync(fromCache ? 'offline' : 'ok');
+  renderAll();
 }
 
-function adjustTimer(minutes) {
-  if (!state.running || !state.startTime) return;
-  const adj        = minutes * 60 * 1000;
-  const newStartMs = new Date(state.startTime).getTime() - adj;
-  // Don't let elapsed drop to 0 or go negative
-  const ceiling    = state.pausedAt ? new Date(state.pausedAt).getTime() : Date.now();
-  if (newStartMs >= ceiling) return;
-  state.startTime  = new Date(newStartMs).toISOString();
-  lsSet(LS_STATE, state);
-  tick(); // update display immediately
+function fsSessionData(s) {
+  return {
+    ...s,
+    startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
+    endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
+    savedAt:   firebase.firestore.FieldValue.serverTimestamp()
+  };
 }
 
-function _stopDisplay() {
-  state.running   = false;
-  state.startTime = null;
-  state.pausedAt  = null;
-  lsSet(LS_STATE, state);
-  clearDisplayLoop();
-  clearHourlyCheck();
+function pushSession(s) {
+  if (!fbReady) return;
+  const savedAt = s.savedAt;
+  db.collection('sessions').doc(s.id).set(fsSessionData(s))
+    .then(() => {
+      if (pending[s.id] && pending[s.id].savedAt === savedAt) { delete pending[s.id]; lsSet(LS_PENDING, pending); }
+      if (syncKind === 'blocked') setSync('ok');
+    })
+    .catch(onFsError);
 }
 
-function startLoop() {
-  clearDisplayLoop();
-  tick();
-  displayLoop = setInterval(tick, 1000);
+function saveSession(session) {
+  session.savedAt = new Date().toISOString();
+  pending[session.id] = session;
+  lsSet(LS_PENDING, pending);
+  sessions.set(session.id, session);
+  persistSessionsCache();
+  pushSession(session);
+  broadcast({ type: 'sessions' });
+  renderAll();
 }
 
-function clearDisplayLoop() {
-  clearInterval(displayLoop);
-  displayLoop = null;
+function deleteSession(id) {
+  delete pending[id];
+  lsSet(LS_PENDING, pending);
+  sessions.delete(id);
+  persistSessionsCache();
+  if (fbReady) db.collection('sessions').doc(id).delete().catch(onFsError);
+  broadcast({ type: 'sessions' });
+  renderAll();
 }
 
-function tick() {
-  const s = elapsed();
-  const fmt = fmtSecs(s);
-  if (isMini) {
-    el('mini-clock').textContent = fmt;
-    el('mini-clock').classList.toggle('running', state.running);
-  } else {
-    el('timer-clock').textContent = fmt;
-    el('timer-clock').classList.toggle('running', state.running);
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────────
-   ⏰  PERIODIC "STILL WORKING?" CHECK
-   ───────────────────────────────────────────────────────────────── */
-function scheduleHourlyCheck(delayMs) {
-  clearHourlyCheck();
-  hourlyTimeout = setTimeout(() => {
-    showStillWorkingModal();
-    broadcast({ type: 'still-check' });
-  }, delayMs);
-}
-
-function clearHourlyCheck() {
-  clearTimeout(hourlyTimeout);
-  hourlyTimeout = null;
-}
-
-function showStillWorkingModal() {
-  // Pause the clock: freeze display at this exact moment
-  if (state.running && !state.pausedAt) {
-    state.pausedAt = new Date().toISOString();
-    lsSet(LS_STATE, state);
-    clearDisplayLoop(); // stop the counter visually
-    el('timer-clock')?.classList.add('paused');
-    el('mini-clock')?.classList.add('paused');
-  }
-
-  if (isMini) {
-    el('mini-check-bar').classList.add('visible');
-  } else {
-    openOverlay('still-working-modal');
-  }
-
-  // No countdown — modal stays open indefinitely until the user responds
-  sendNotification('⏸ Timer paused — still working?',
-    `Your timer paused after ${settings.checkIntervalMin} min. Open WorkWatch to respond.`);
-}
-
-function respondStillWorking(continuing) {
-  _handleStillInternal(continuing, true);
-}
-
-function _handleStillInternal(continuing, shouldBroadcast) {
-  closeOverlay('still-working-modal');
-  el('mini-check-bar')?.classList.remove('visible');
-  el('timer-clock')?.classList.remove('paused');
-  el('mini-clock')?.classList.remove('paused');
-
-  if (shouldBroadcast) broadcast({ type: 'still-response', continuing });
-
-  if (continuing) {
-    // User was still working — clear the pause so elapsed() jumps to real time
-    // e.g. started 8:00, paused at 8:30, confirmed at 9:15 → clock shows 1h15m
-    state.pausedAt = null;
-    lsSet(LS_STATE, state);
-    startLoop(); // restart ticking from state.startTime (never changed)
-    scheduleHourlyCheck(settings.checkIntervalMin * 60 * 1000);
-  } else {
-    // User stepped away — save only up to the moment the modal triggered
-    doStop(true, true); // usePauseAsEnd = true
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────────
-   🔔  BROWSER NOTIFICATIONS
-   Browser stores the granted/denied answer permanently per origin.
-   We never ask automatically — only when the user clicks the 🔔 button.
-   ───────────────────────────────────────────────────────────────── */
-function requestNotifPermission() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'granted') { updateNotifBtn(); return; }
-  Notification.requestPermission().then(() => updateNotifBtn());
-}
-
-function updateNotifBtn() {
-  const btn = el('notif-btn');
-  if (!btn || !('Notification' in window)) return;
-  // Show the bell only when permission hasn't been granted yet
-  btn.style.display = Notification.permission === 'granted' ? 'none' : '';
-}
-
-function sendNotification(title, body) {
-  if ('Notification' in window && Notification.permission === 'granted') {
-    new Notification(title, { body, tag: 'ww-check' });
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────────
-   💽  SESSIONS  (local + Firebase)
-   ───────────────────────────────────────────────────────────────── */
 function buildSession(userId, t0, t1, note = '', manual = false) {
-  const d = new Date(t0);
   return {
     id:              `${userId}_${t0.toISOString()}`,
     userId,
@@ -1606,80 +1610,433 @@ function buildSession(userId, t0, t1, note = '', manual = false) {
   };
 }
 
-function saveSession(session) {
-  // Local
-  const all = lsGet(LS_SESSIONS, []);
-  const idx = all.findIndex(s => s.id === session.id);
-  if (idx === -1) all.push(session); else all[idx] = session;
-  lsSet(LS_SESSIONS, all);
+/* ─────────────────────────────────────────────────────────────────
+   ⏱  TIMERS  (one per person, shared through Firestore meta/timers)
+   ───────────────────────────────────────────────────────────────── */
+let timers = lsGet(LS_TIMERS, {}) || {};
+let state  = { userId: 'porter' };   // which person's tab this window is looking at
 
-  // Firebase
+function blankTimer() {
+  return { running: false, startTime: null, pausedAt: null, pendingStop: null, deviceId: null, lastCheckAt: null, updatedAt: 0 };
+}
+function getTimer(uid) { return { ...blankTimer(), ...(timers[uid] || {}) }; }
+
+function setTimer(uid, patch) {
+  timers[uid] = { ...getTimer(uid), ...patch, updatedAt: Date.now() };
+  lsSet(LS_TIMERS, timers);
+  broadcast({ type: 'timers' });
   if (fbReady) {
-    db.collection('sessions').doc(session.id).set({
-      ...session,
-      startTime: firebase.firestore.Timestamp.fromDate(new Date(session.startTime)),
-      endTime:   firebase.firestore.Timestamp.fromDate(new Date(session.endTime)),
-      savedAt:   firebase.firestore.FieldValue.serverTimestamp()
-    }).catch(console.warn);
+    db.collection('meta').doc('timers')
+      .set({ [uid]: JSON.parse(JSON.stringify(timers[uid])) }, { merge: true })
+      .catch(onFsError);
+  }
+  onTimersChanged();
+}
+function clearTimer(uid) {
+  setTimer(uid, { running: false, startTime: null, pausedAt: null, pendingStop: null, lastCheckAt: null });
+}
+
+function onTimersSnapshot(snap) {
+  const data = snap.exists ? snap.data() : {};
+  USERS.forEach(u => { if (data[u]) timers[u] = data[u]; });
+  lsSet(LS_TIMERS, timers);
+  onTimersChanged();
+}
+
+function onTimersChanged() {
+  updateTimerUI();
+  syncModals();
+  if (!isMini) { renderStats(); renderLog(); }
+}
+
+function elapsedFor(uid) {
+  const t = getTimer(uid);
+  if (!t.running || !t.startTime) return 0;
+  const endIso = t.pendingStop?.endTime || t.pausedAt;
+  const end = endIso ? new Date(endIso).getTime() : Date.now();
+  return Math.max(0, Math.floor((end - new Date(t.startTime).getTime()) / 1000));
+}
+
+// The running timer, shaped like a session, so totals include it live
+function liveSession(uid) {
+  const t = getTimer(uid);
+  if (!t.running || !t.startTime) return null;
+  const t0 = new Date(t.startTime);
+  return { id: `__live_${uid}`, userId: uid, live: true, date: dateKey(t0), week: weekKey(t0), month: monthKey(t0),
+           startTime: t.startTime, durationSeconds: elapsedFor(uid) };
+}
+function sessionsFor(uid, includeLive = true) {
+  const arr = [...sessions.values()].filter(s => s.userId === uid);
+  const l = includeLive && liveSession(uid);
+  if (l) arr.push(l);
+  return arr;
+}
+
+function toggleTimer() {
+  const uid = state.userId;
+  const t = getTimer(uid);
+  if (t.pendingStop) {
+    // Someone stopped it but hasn't saved yet — bring the review here
+    setTimer(uid, { pendingStop: { ...t.pendingStop, deviceId: DEVICE_ID } });
+    if (isMini) openFull();
+    return;
+  }
+  t.running ? requestStop(uid) : doStart(uid);
+}
+
+function doStart(uid) {
+  const now = new Date().toISOString();
+  setTimer(uid, { running: true, startTime: now, pausedAt: null, pendingStop: null, deviceId: DEVICE_ID, lastCheckAt: now });
+}
+
+// Stopping never saves directly — it freezes the clock and opens the review
+function requestStop(uid) {
+  const t = getTimer(uid);
+  if (!t.running) return;
+  if (t.deviceId && t.deviceId !== DEVICE_ID &&
+      !confirm(`${settings.names[uid]}'s timer was started on another computer. Stop it from here?`)) return;
+  setTimer(uid, { pausedAt: null, pendingStop: { endTime: t.pausedAt || new Date().toISOString(), deviceId: DEVICE_ID } });
+  if (isMini) openFull();
+}
+
+function adjustTimer(minutes) {
+  const uid = state.userId;
+  const t = getTimer(uid);
+  if (!t.running || !t.startTime || t.pendingStop) return;
+  const newStartMs = new Date(t.startTime).getTime() - minutes * 60000;
+  const ceiling = t.pausedAt ? new Date(t.pausedAt).getTime() : Date.now();
+  if (newStartMs >= ceiling) return;
+  setTimer(uid, { startTime: new Date(newStartMs).toISOString() });
+}
+
+/* ─── 1-second heartbeat ───────────────────────────────────────── */
+function tick() {
+  checkStillWorking();
+  updateClock();
+  if (isMini) return;
+  const watched = el('log-user-select')?.value === 'all' ? USERS : [state.userId];
+  if (watched.some(u => getTimer(u).running)) {
+    renderStats();          // stat cards + week view + week total count up live
+    updateLiveLogRows();
   }
 }
 
-async function fetchSessions(userId, field, value) {
-  // Use a single-field Firestore query (avoids composite index requirement)
-  // and filter by userId in JS — perfectly fine for a small 2-person app.
-  if (fbReady) {
-    try {
-      // Force server fetch to ensure cross-device data is current
-      const snap = await db.collection('sessions')
-        .where(field, '==', value)
-        .get({ source: 'server' });
-      const fbResults = snap.docs
-        .map(d => {
-          const data = d.data();
-          if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
-          if (data.endTime?.toDate)   data.endTime   = data.endTime.toDate().toISOString();
-          return data;
-        })
-        .filter(d => d.userId === userId);
+function updateClock() {
+  const uid = state.userId;
+  const t = getTimer(uid);
+  const clock = el(isMini ? 'mini-clock' : 'timer-clock');
+  if (!clock) return;
+  clock.textContent = fmtSecs(elapsedFor(uid));
+  const frozen = !!(t.pausedAt || t.pendingStop);
+  clock.classList.toggle('running', t.running && !frozen);
+  clock.classList.toggle('paused', t.running && frozen);
+}
 
-      // Merge: Firebase is source of truth, but also include any localStorage-only sessions
-      // (sessions saved while offline that haven't synced yet)
-      const localSessions = lsGet(LS_SESSIONS, []).filter(s => s.userId === userId && s[field] === value);
-      const fbIds = new Set(fbResults.map(s => s.id));
-      const localOnly = localSessions.filter(s => !fbIds.has(s.id));
+function updateTimerUI() {
+  updateClock();
+  const uid  = state.userId;
+  const t    = getTimer(uid);
+  const name = settings.names[uid] || uid;
 
-      // Push any local-only sessions up to Firebase
-      localOnly.forEach(s => {
-        db.collection('sessions').doc(s.id).set({
-          ...s,
-          startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
-          endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
-          savedAt:   firebase.firestore.FieldValue.serverTimestamp()
-        }).catch(console.warn);
-      });
-
-      return [...fbResults, ...localOnly];
-    } catch (e) {
-      console.warn('Firebase server fetch failed, trying cache then local:', e.message);
-      // Try cache as fallback
-      try {
-        const snap = await db.collection('sessions')
-          .where(field, '==', value)
-          .get({ source: 'cache' });
-        const cached = snap.docs
-          .map(d => {
-            const data = d.data();
-            if (data.startTime?.toDate) data.startTime = data.startTime.toDate().toISOString();
-            if (data.endTime?.toDate)   data.endTime   = data.endTime.toDate().toISOString();
-            return data;
-          })
-          .filter(d => d.userId === userId);
-        if (cached.length) return cached;
-      } catch {}
-    }
+  if (isMini) {
+    el('mini-name').textContent = name;
+    const btn = el('mini-start-btn');
+    if (!t.running)          { btn.textContent = '▶ Start';  btn.className = 'btn btn-primary btn-sm'; }
+    else if (t.pendingStop)  { btn.textContent = '✎ Review'; btn.className = 'btn btn-primary btn-sm'; }
+    else                     { btn.textContent = '■ Stop';   btn.className = 'btn btn-danger btn-sm'; }
+    return;
   }
-  // Fallback: localStorage
-  return lsGet(LS_SESSIONS, []).filter(s => s.userId === userId && s[field] === value);
+
+  const btn = el('start-btn');
+  if (!t.running)         { btn.textContent = '▶ Start';         btn.className = 'btn btn-primary'; }
+  else if (t.pendingStop) { btn.textContent = '✎ Review & Save'; btn.className = 'btn btn-primary'; }
+  else                    { btn.textContent = '⏹ Stop';          btn.className = 'btn btn-danger'; }
+
+  const status = el('timer-status');
+  const elsewhere = t.deviceId && t.deviceId !== DEVICE_ID;
+  let html;
+  if (!t.running)          html = `${esc(name)} — ready to work`;
+  else if (t.pendingStop)  html = `⏹ Stopped — ${t.pendingStop.deviceId === DEVICE_ID ? 'check the time and save' : 'waiting to be saved on the other computer'}`;
+  else if (t.pausedAt)     html = `⏸ Paused — waiting on “Still working?”${elsewhere ? ' (other computer)' : ''}`;
+  else                     html = `<span class="pulse-dot"></span>Running — ${esc(name)}${elsewhere ? ' · on the other computer' : ''}`;
+  if (status.innerHTML !== html) status.innerHTML = html;
+
+  el('quick-btns')?.classList.toggle('visible', t.running && !t.pendingStop);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   ⏰  "STILL WORKING?" CHECK  (only on the computer that started the timer)
+   ───────────────────────────────────────────────────────────────── */
+let checkUid = null;
+
+function checkStillWorking() {
+  const intervalMs = (settings.checkIntervalMin || 60) * 60000;
+  USERS.forEach(uid => {
+    const t = getTimer(uid);
+    if (!t.running || t.deviceId !== DEVICE_ID || t.pausedAt || t.pendingStop) return;
+    const last = new Date(t.lastCheckAt || t.startTime).getTime();
+    if (Date.now() - last >= intervalMs) {
+      // Freeze at the moment the check was due (accurate even if the computer slept)
+      setTimer(uid, { pausedAt: new Date(last + intervalMs).toISOString() });
+      sendNotification('⏸ Timer paused — still working?',
+        `Your timer paused after ${settings.checkIntervalMin} min. Open WorkWatch to respond.`);
+    }
+  });
+}
+
+function myPausedUid() {
+  return USERS.find(u => { const t = getTimer(u); return t.running && t.pausedAt && !t.pendingStop && t.deviceId === DEVICE_ID; }) || null;
+}
+function myPendingStopUid() {
+  return USERS.find(u => { const t = getTimer(u); return t.running && t.pendingStop && t.pendingStop.deviceId === DEVICE_ID; }) || null;
+}
+
+function syncModals() {
+  checkUid = myPausedUid();
+  if (isMini) {
+    el('mini-check-bar')?.classList.toggle('visible', !!checkUid);
+    return;
+  }
+  if (checkUid) openOverlay('still-working-modal'); else closeOverlay('still-working-modal');
+
+  const r = myPendingStopUid();
+  if (r && reviewUid !== r) openReview(r);
+  else if (!r && reviewUid) { closeOverlay('review-modal'); reviewUid = null; }
+}
+
+function respondStillWorking(continuing) {
+  const uid = checkUid || myPausedUid();
+  if (!uid) return;
+  const t = getTimer(uid);
+  if (continuing) {
+    // Clock jumps to the real elapsed time (startTime never changed)
+    setTimer(uid, { pausedAt: null, lastCheckAt: new Date().toISOString() });
+  } else {
+    // Stepped away — review with the end set to when the check paused it
+    setTimer(uid, { pausedAt: null, pendingStop: { endTime: t.pausedAt, deviceId: DEVICE_ID } });
+    if (isMini) openFull();
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   ✅  REVIEW ON STOP  (edit the time before it's counted)
+   ───────────────────────────────────────────────────────────────── */
+let reviewUid = null;
+let reviewInit = null;   // { startStr, endStr, start: Date, end: Date }
+let reviewEndExact = null; // { str, date } — exact end set by the hours/minutes boxes or quick buttons
+
+function toLocalInput(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fromLocalInput(str) { const d = new Date(str); return isNaN(d) ? null : d; }
+
+function openReview(uid) {
+  const t = getTimer(uid);
+  if (!t.running || !t.pendingStop) return;
+  reviewUid = uid;
+  const start = new Date(t.startTime);
+  const end   = new Date(t.pendingStop.endTime);
+  reviewInit = { start, end, startStr: toLocalInput(start), endStr: toLocalInput(end) };
+  reviewEndExact = null;
+  el('review-title').textContent = `Done for now, ${settings.names[uid]}?`;
+  el('review-start').value = reviewInit.startStr;
+  el('review-end').value   = reviewInit.endStr;
+  el('review-note').value  = '';
+  reviewFromTimes();
+  openOverlay('review-modal');
+}
+
+function reviewTimes() {
+  const startStr = el('review-start').value, endStr = el('review-end').value;
+  // Keep exact seconds when a field wasn't touched
+  const t0 = startStr === reviewInit?.startStr ? reviewInit.start : fromLocalInput(startStr);
+  const t1 = endStr === reviewEndExact?.str ? reviewEndExact.date
+           : endStr === reviewInit?.endStr   ? reviewInit.end
+           : fromLocalInput(endStr);
+  return { t0, t1 };
+}
+
+function reviewFromTimes() {
+  const { t0, t1 } = reviewTimes();
+  if (t0 && t1 && t1 > t0) {
+    const mins = Math.floor((t1 - t0) / 60000);
+    el('review-h').value = Math.floor(mins / 60);
+    el('review-m').value = mins % 60;
+  }
+  reviewWarn();
+}
+
+function reviewFromDuration() {
+  const { t0 } = reviewTimes();
+  if (!t0) return;
+  const h = Math.max(0, parseInt(el('review-h').value) || 0);
+  const m = Math.max(0, parseInt(el('review-m').value) || 0);
+  const end = new Date(t0.getTime() + (h * 60 + m) * 60000);
+  setReviewEnd(end);
+  reviewWarn();
+}
+
+function reviewTrimEnd(minutes) {
+  const { t0, t1 } = reviewTimes();
+  if (!t0 || !t1) return;
+  const end = new Date(t1.getTime() - minutes * 60000);
+  if (end <= t0) return;
+  setReviewEnd(end);
+  reviewFromTimes();
+}
+
+function setReviewEnd(date) {
+  const str = toLocalInput(date);
+  el('review-end').value = str;
+  reviewEndExact = { str, date };
+}
+
+function reviewReset() {
+  if (!reviewInit) return;
+  el('review-start').value = reviewInit.startStr;
+  el('review-end').value   = reviewInit.endStr;
+  reviewEndExact = null;
+  reviewFromTimes();
+}
+
+function reviewWarn() {
+  const w = el('review-warn');
+  const { t0, t1 } = reviewTimes();
+  w.className = 'review-warn';
+  if (!t0 || !t1)            { w.textContent = 'Fill in both times.'; w.classList.add('err'); return; }
+  if (t1 <= t0)              { w.textContent = 'The end has to be after the start.'; w.classList.add('err'); return; }
+  if (t1.getTime() > Date.now() + 60000) { w.textContent = 'The end time is in the future.'; w.classList.add('err'); return; }
+  const hrs = (t1 - t0) / 3600000;
+  w.textContent = hrs > 12
+    ? `That's ${fmtHm(Math.floor((t1 - t0) / 1000))} — did the timer get left on? Fix the end time or hours above if so.`
+    : '';
+}
+
+function reviewSave() {
+  if (!reviewUid) return;
+  const { t0, t1 } = reviewTimes();
+  if (!t0 || !t1 || t1 <= t0 || t1.getTime() > Date.now() + 60000) { reviewWarn(); return; }
+  const uid  = reviewUid;
+  const note = el('review-note').value.trim();
+  const session = buildSession(uid, t0, t1, note, false);
+  reviewUid = null;
+  closeOverlay('review-modal');
+  saveSession(session);
+  clearTimer(uid);
+  if (session.durationSeconds >= 30) openTagModal(session.id);
+}
+
+function reviewKeepRunning() {
+  if (!reviewUid) return;
+  const uid = reviewUid;
+  reviewUid = null;
+  closeOverlay('review-modal');
+  setTimer(uid, { pendingStop: null, pausedAt: null, lastCheckAt: new Date().toISOString() });
+}
+
+function reviewDiscard() {
+  if (!reviewUid) return;
+  if (!confirm('Throw away this session? It will not be added to your time.')) return;
+  const uid = reviewUid;
+  reviewUid = null;
+  closeOverlay('review-modal');
+  clearTimer(uid);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   🔔  BROWSER NOTIFICATIONS
+   ───────────────────────────────────────────────────────────────── */
+function requestNotifPermission() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') { updateNotifBtn(); return; }
+  Notification.requestPermission().then(() => updateNotifBtn());
+}
+function updateNotifBtn() {
+  const btn = el('notif-btn');
+  if (!btn || !('Notification' in window)) return;
+  btn.style.display = Notification.permission === 'granted' ? 'none' : '';
+}
+function sendNotification(title, body) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(title, { body, tag: 'ww-check' }); } catch {}
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   📡  BROADCAST CHANNEL  (main window ↔ pop-out on this computer)
+   ───────────────────────────────────────────────────────────────── */
+let ch = null;
+try { ch = new BroadcastChannel('workwatch_v3'); ch.onmessage = onBroadcast; } catch {}
+function broadcast(msg) { try { ch?.postMessage(msg); } catch {} }
+
+function onBroadcast({ data: msg }) {
+  switch (msg.type) {
+    case 'timers':
+      timers = lsGet(LS_TIMERS, {}) || {};
+      onTimersChanged();
+      break;
+    case 'sessions':
+      if (!fbReady) { loadSessionsCache(); renderAll(); }
+      else { pending = lsGet(LS_PENDING, {}) || {}; }
+      break;
+    case 'settings':
+      settings = normalizeSettings(lsGet(LS_SETTINGS, {})).s;
+      applyNames();
+      renderAll();
+      break;
+    case 'user-switched':
+      state.userId = msg.userId;
+      updateUserTabs();
+      renderAll();
+      break;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   🔥  FIREBASE INIT
+   ───────────────────────────────────────────────────────────────── */
+let db = null;
+let fbReady = false;
+
+function initFirebase() {
+  if (FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY') return;
+  try {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+    db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    fbReady = true;
+
+    db.collection('sessions').onSnapshot({ includeMetadataChanges: true }, onSessionsSnapshot, err => {
+      onFsError(err);
+      renderAll();
+    });
+
+    db.collection('meta').doc('timers').onSnapshot(onTimersSnapshot, onFsError);
+
+    db.collection('meta').doc('tags').onSnapshot(snap => {
+      if (!snap.exists) { db.collection('meta').doc('tags').set({ tags, sessionTagMap }).catch(onFsError); return; }
+      const data = snap.data();
+      if (data.tags) { tags = data.tags; lsSet(LS_TAGS, tags); }
+      if (data.sessionTagMap) { sessionTagMap = data.sessionTagMap; lsSet(LS_SESS_TAGS, sessionTagMap); }
+      renderAll();
+    }, onFsError);
+
+    db.collection('meta').doc('settings').onSnapshot(snap => {
+      if (!snap.exists) { pushSettings(); return; }
+      const { s, migrated } = normalizeSettings(snap.data());
+      settings = s;
+      lsSet(LS_SETTINGS, settings);
+      if (migrated) pushSettings();
+      applyNames();
+      renderAll();
+    }, onFsError);
+
+    window.addEventListener('online',  () => { if (syncKind === 'offline') setSync('connecting'); });
+    window.addEventListener('offline', () => setSync('offline'));
+  } catch (e) {
+    console.warn('Firebase init error:', e.message);
+    fbReady = false;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -1687,47 +2044,35 @@ async function fetchSessions(userId, field, value) {
    ───────────────────────────────────────────────────────────────── */
 function openManualAdd() {
   el('manual-user').value  = state.userId;
-  el('manual-date').value  = dateKey(new Date());
+  el('manual-date').value  = dateKey(getLogDate());
   el('manual-start').value = '';
   el('manual-end').value   = '';
   el('manual-note').value  = '';
   openOverlay('manual-add-modal');
 }
 
-async function saveManualEntry() {
-  const userId    = el('manual-user').value;
-  const dateStr   = el('manual-date').value;
-  const startStr  = el('manual-start').value;
-  const endStr    = el('manual-end').value;
-  const note      = el('manual-note').value.trim();
-
-  if (!dateStr || !startStr || !endStr) {
-    alert('Please fill in date, start time, and end time.'); return;
-  }
-
+function saveManualEntry() {
+  const userId   = el('manual-user').value;
+  const dateStr  = el('manual-date').value;
+  const startStr = el('manual-start').value;
+  const endStr   = el('manual-end').value;
+  const note     = el('manual-note').value.trim();
+  if (!dateStr || !startStr || !endStr) { alert('Please fill in date, start time, and end time.'); return; }
   const t0 = new Date(`${dateStr}T${startStr}`);
   const t1 = new Date(`${dateStr}T${endStr}`);
-
   if (t1 <= t0) { alert('End time must be after start time.'); return; }
-
-  const session = buildSession(userId, t0, t1, note, true);
-  saveSession(session);
   closeOverlay('manual-add-modal');
-  await renderStats();
-  broadcast({ type: 'stats-changed' });
+  saveSession(buildSession(userId, t0, t1, note, true));
 }
 
 /* ─────────────────────────────────────────────────────────────────
    ✏️  EDIT / DELETE SESSION
    ───────────────────────────────────────────────────────────────── */
 let editingSessionId = null;
-
-// Tags selected in the edit modal
 let editSelectedTagIds = new Set();
 
 function openEditSession(sessionId) {
-  const sessions = lsGet(LS_SESSIONS, []);
-  const session  = sessions.find(s => s.id === sessionId);
+  const session = sessions.get(sessionId);
   if (!session) return;
   editingSessionId = sessionId;
   const t0 = new Date(session.startTime);
@@ -1737,9 +2082,7 @@ function openEditSession(sessionId) {
   el('edit-start').value      = `${pad(t0.getHours())}:${pad(t0.getMinutes())}`;
   el('edit-end').value        = `${pad(t1.getHours())}:${pad(t1.getMinutes())}`;
   el('edit-note').value       = session.note || '';
-  // Pre-populate tags
-  const existing = sessionTagMap[sessionId] || [];
-  editSelectedTagIds = new Set(existing.map(e => e.tagId));
+  editSelectedTagIds = new Set((sessionTagMap[sessionId] || []).map(e => e.tagId));
   renderEditTagChips();
   openOverlay('edit-session-modal');
 }
@@ -1750,33 +2093,23 @@ function renderEditTagChips() {
   area.innerHTML = tags.map(t => `
     <span class="tag-select-chip${editSelectedTagIds.has(t.id) ? ' selected' : ''}"
           style="background:${t.color};color:#fff"
-          onclick="toggleEditTag('${t.id}')">
-      ${esc(t.name)}
-    </span>`).join('');
+          onclick="toggleEditTag('${t.id}')">${esc(t.name)}</span>`).join('');
 }
 
 function toggleEditTag(tagId) {
-  if (editSelectedTagIds.has(tagId)) {
-    editSelectedTagIds.delete(tagId);
-  } else {
-    editSelectedTagIds.add(tagId);
-  }
+  editSelectedTagIds.has(tagId) ? editSelectedTagIds.delete(tagId) : editSelectedTagIds.add(tagId);
   renderEditTagChips();
 }
 
 function promptNewTagFromEdit() {
   const name = prompt('Tag name:');
   if (!name || !name.trim()) return;
-  const colors = ['#7c3aed','#ec4899','#3fb950','#e3b341','#58a6ff','#f0883e','#39d353'];
-  const color = colors[tags.length % colors.length];
-  const id = `tag_${Date.now()}`;
-  tags.push({ id, name: name.trim(), color });
-  saveTags();
+  const id = addTag(name.trim());
   editSelectedTagIds.add(id);
   renderEditTagChips();
 }
 
-async function saveEditSession() {
+function saveEditSession() {
   if (!editingSessionId) return;
   const dateStr  = el('edit-date').value;
   const startStr = el('edit-start').value;
@@ -1784,107 +2117,55 @@ async function saveEditSession() {
   const note     = el('edit-note').value.trim();
   if (!dateStr || !startStr || !endStr) { alert('Please fill in all time fields.'); return; }
   const t0 = new Date(`${dateStr}T${startStr}`);
-  const t1 = new Date(`${dateStr}T${endStr}`);
+  let   t1 = new Date(`${dateStr}T${endStr}`);
   if (t1 <= t0) { alert('End time must be after start time.'); return; }
-
-  const sessions = lsGet(LS_SESSIONS, []);
-  const idx = sessions.findIndex(s => s.id === editingSessionId);
-  if (idx === -1) return;
+  const orig = sessions.get(editingSessionId);
+  if (!orig) return;
 
   const updated = {
-    ...sessions[idx],
-    date:            dateKey(t0),
-    week:            weekKey(t0),
-    month:           monthKey(t0),
-    startTime:       t0.toISOString(),
-    endTime:         t1.toISOString(),
+    ...orig,
+    date: dateKey(t0), week: weekKey(t0), month: monthKey(t0),
+    startTime: t0.toISOString(), endTime: t1.toISOString(),
     durationSeconds: Math.floor((t1 - t0) / 1000),
     note
   };
-  sessions[idx] = updated;
-  lsSet(LS_SESSIONS, sessions);
 
-  if (fbReady) {
-    db.collection('sessions').doc(editingSessionId).update({
-      date: updated.date, week: updated.week, month: updated.month,
-      startTime: firebase.firestore.Timestamp.fromDate(t0),
-      endTime:   firebase.firestore.Timestamp.fromDate(t1),
-      durationSeconds: updated.durationSeconds,
-      note
-    }).catch(console.warn);
-  }
-
-  // Save tag selections (preserve existing minute allocations if tags unchanged)
   const existingEntries = sessionTagMap[editingSessionId] || [];
   const newEntries = [...editSelectedTagIds].map(tagId => {
     const existing = existingEntries.find(e => e.tagId === tagId);
     return { tagId, minutes: existing ? existing.minutes : 0 };
   });
-  if (newEntries.length) {
-    sessionTagMap[editingSessionId] = newEntries;
-  } else {
-    delete sessionTagMap[editingSessionId];
-  }
+  if (newEntries.length) sessionTagMap[editingSessionId] = newEntries;
+  else delete sessionTagMap[editingSessionId];
   saveSessionTagMap();
 
   closeOverlay('edit-session-modal');
   editingSessionId = null;
   editSelectedTagIds = new Set();
-  await renderStats();
-  broadcast({ type: 'stats-changed' });
+  saveSession(updated);
 }
 
-async function deleteSessionById() {
+function deleteSessionById() {
   if (!editingSessionId) return;
   if (!confirm('Delete this session? This cannot be undone.')) return;
-
-  const sessions = lsGet(LS_SESSIONS, []);
-  lsSet(LS_SESSIONS, sessions.filter(s => s.id !== editingSessionId));
-
-  // Clean up tag data
-  delete sessionTagMap[editingSessionId];
+  const id = editingSessionId;
+  delete sessionTagMap[id];
   saveSessionTagMap();
-
-  if (fbReady) {
-    db.collection('sessions').doc(editingSessionId).delete().catch(console.warn);
-  }
-
   closeOverlay('edit-session-modal');
   editingSessionId = null;
   editSelectedTagIds = new Set();
-  await renderStats();
-  broadcast({ type: 'stats-changed' });
-}
-
-/* ─────────────────────────────────────────────────────────────────
-   📊  SCHEDULE HELPERS
-   ───────────────────────────────────────────────────────────────── */
-function getDayGoalSecs(userId, date) {
-  const dow = DAYS[(date.getDay() + 6) % 7]; // Mon=0 … Sun=6
-  return (settings.schedules?.[userId]?.[dow] ?? 0) * 3600;
-}
-
-function getWeeklyGoalSecs(userId) {
-  return DAYS.reduce((sum, d) => sum + (settings.schedules?.[userId]?.[d] ?? 0) * 3600, 0);
-}
-
-function fmtH(secs) {
-  // Always "Xh Ym", "Xh", or "Ym"
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
-  if (h > 0)          return `${h}h`;
-  return `${m}m`;
+  deleteSession(id);
 }
 
 /* ─────────────────────────────────────────────────────────────────
    📅  WEEK NAVIGATION
    ───────────────────────────────────────────────────────────────── */
-let viewWeekOffset = 0; // 0 = current week, -1 = last week, etc.
+let viewWeekOffset = 0;          // 0 = this week, -1 = last week, +1 = next week
+const MAX_FUTURE_WEEKS = 12;     // so you can plan days off ahead
 
 function getWeekBounds(offset = 0) {
   const now = new Date();
-  const dow = now.getDay(); // 0=Sun
+  const dow = now.getDay();
   const diff = (dow === 0) ? -6 : 1 - dow;
   const mon = new Date(now);
   mon.setDate(now.getDate() + diff + offset * 7);
@@ -1892,212 +2173,142 @@ function getWeekBounds(offset = 0) {
   const sun = new Date(mon);
   sun.setDate(mon.getDate() + 6);
   sun.setHours(23, 59, 59, 999);
-  // weekKey for the Monday of that week
-  const wk = weekKey(mon);
-  return { mon, sun, wk };
+  return { mon, sun, wk: weekKey(mon) };
 }
 
 function shiftWeek(delta) {
-  const newOffset = viewWeekOffset + delta;
-  if (newOffset > 0) return; // don't allow future weeks
-  viewWeekOffset = newOffset;
-  renderWeekNavLabel();
-  // Re-fetch week sessions for new offset and re-render
-  const uid = state.userId;
-  const { wk } = getWeekBounds(viewWeekOffset);
-  fetchSessions(uid, 'week', wk).then(wkS => {
-    renderWeeklyView(wkS);
-    renderTagChart(wkS);
-  });
+  const n = viewWeekOffset + delta;
+  if (n > MAX_FUTURE_WEEKS) return;
+  viewWeekOffset = n;
+  renderStats();
 }
 
 function renderWeekNavLabel() {
   const lbl = el('week-nav-label');
   const nextBtn = el('week-nav-next');
   if (!lbl) return;
-  if (viewWeekOffset === 0) {
-    lbl.textContent = 'This Week';
-    if (nextBtn) nextBtn.disabled = true;
-  } else {
+  if (viewWeekOffset === 0)      lbl.textContent = 'This Week';
+  else if (viewWeekOffset === 1) lbl.textContent = 'Next Week';
+  else if (viewWeekOffset === -1) lbl.textContent = 'Last Week';
+  else {
     const { mon, sun } = getWeekBounds(viewWeekOffset);
     const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
     lbl.textContent = `${fmt(mon)} – ${fmt(sun)}`;
-    if (nextBtn) nextBtn.disabled = false;
   }
+  if (nextBtn) nextBtn.disabled = viewWeekOffset >= MAX_FUTURE_WEEKS;
 }
 
 /* ─────────────────────────────────────────────────────────────────
-   📅  LOG DAY NAVIGATION (browse & edit past days)
+   📅  LOG DAY NAVIGATION
    ───────────────────────────────────────────────────────────────── */
-let logDayOffset = 0; // 0 = today, -1 = yesterday, etc.
+let logDayOffset = 0;
 
 function getLogDate() {
   const d = new Date();
   d.setDate(d.getDate() + logDayOffset);
   return d;
 }
-
 function shiftLogDay(delta) {
-  const newOffset = logDayOffset + delta;
-  if (newOffset > 0) return;
-  logDayOffset = newOffset;
-  renderLogForDay();
+  const n = logDayOffset + delta;
+  if (n > 0) return;
+  logDayOffset = n;
+  renderLog();
 }
-
 function jumpToLogDay(dateStr) {
   if (!dateStr) return;
   const target = new Date(dateStr + 'T12:00:00');
-  const today  = new Date(); today.setHours(12,0,0,0);
+  const today  = new Date(); today.setHours(12, 0, 0, 0);
   const diff   = Math.round((target - today) / 86400000);
   if (diff > 0) return;
   logDayOffset = diff;
-  renderLogForDay();
-}
-
-async function renderLogForDay() {
-  const d     = getLogDate();
-  const dk    = dateKey(d);
-  const todayKey = dateKey(new Date());
-  const uid      = state.userId;
-  const otherUid = uid === 'porter' ? 'bethany' : 'porter';
-
-  // Update title and date picker
-  const titleEl = el('log-day-title');
-  const picker  = el('log-date-picker');
-  const nextBtn = el('log-day-next');
-  if (logDayOffset === 0) {
-    titleEl.textContent = "Today's Sessions";
-  } else if (logDayOffset === -1) {
-    titleEl.textContent = "Yesterday's Sessions";
-  } else {
-    const opts = { weekday: 'short', month: 'short', day: 'numeric' };
-    titleEl.textContent = d.toLocaleDateString(undefined, opts);
-  }
-  if (picker) picker.value = dk;
-  if (nextBtn) nextBtn.disabled = logDayOffset >= 0;
-
-  const [dayS, otherDayS] = await Promise.all([
-    fetchSessions(uid, 'date', dk),
-    fetchSessions(otherUid, 'date', dk)
-  ]);
-  renderLog(dayS, otherDayS, dk === todayKey);
+  renderLog();
 }
 
 /* ─────────────────────────────────────────────────────────────────
-   📊  STATS & LOG
+   📊  RENDERING  (all synchronous, all from memory)
    ───────────────────────────────────────────────────────────────── */
-async function renderStats() {
-  const uid      = state.userId;
-  const otherUid = uid === 'porter' ? 'bethany' : 'porter';
-  const now      = new Date();
-  const today    = dateKey(now);
-  const currentWk = weekKey(now); // always current week for stat cards
-  const { wk: viewWk } = getWeekBounds(viewWeekOffset);
-  const mo       = monthKey(now);
+function renderAll() {
+  updateTimerUI();
+  if (isMini) return;
+  renderStats();
+  renderLog();
+}
 
-  // Fetch current user's stats (log is handled separately by renderLogForDay)
-  const [dayS, currentWkS, moS] = await Promise.all([
-    fetchSessions(uid,      'date',  today),
-    fetchSessions(uid,      'week',  currentWk),
-    fetchSessions(uid,      'month', mo)
-  ]);
+const sumSecs = arr => arr.reduce((a, s) => a + (s.durationSeconds || 0), 0);
 
-  // Fetch view week sessions (may differ from current week)
-  const viewWkS = viewWeekOffset === 0
-    ? currentWkS
-    : await fetchSessions(uid, 'week', viewWk);
+function renderStats() {
+  if (isMini) return;
+  const uid = state.userId;
+  const now = new Date();
+  const today = dateKey(now), curWk = weekKey(now), mo = monthKey(now);
+  const all = sessionsFor(uid);
+  const live = getTimer(uid).running;
 
-  const cur = state.running ? elapsed() : 0;
+  const daySecs = sumSecs(all.filter(s => s.date  === today));
+  const wkSecs  = sumSecs(all.filter(s => s.week  === curWk));
+  const moSecs  = sumSecs(all.filter(s => s.month === mo));
 
-  const daySecs  = dayS.reduce((a, s) => a + s.durationSeconds, 0) + cur;
-  const wkSecs   = currentWkS.reduce((a, s) => a + s.durationSeconds, 0) + cur;
-  const moSecs   = moS.reduce((a, s) => a + s.durationSeconds, 0) + cur;
+  const dayGoal = getDayGoalSecs(uid, now);
+  const wkGoal  = getWeekGoalSecs(uid, curWk);
+  const moGoal  = getMonthGoalSecs(uid, now.getFullYear(), now.getMonth());
 
-  const dayGoal  = getDayGoalSecs(uid, now);
-  const wkGoal   = getWeeklyGoalSecs(uid);
-  const moGoal   = wkGoal * 4.33;
+  setHtml('stat-today', fmtLive(daySecs, live));
+  setHtml('stat-week',  fmtLive(wkSecs,  live));
+  setHtml('stat-month', fmtLive(moSecs,  live));
 
-  // Stat values
-  el('stat-today').textContent = fmtHm(daySecs);
-  el('stat-week').textContent  = fmtHm(wkSecs);
-  el('stat-month').textContent = fmtHm(moSecs);
+  el('goal-today').textContent = dayGoal > 0 ? `/ ${fmtH(dayGoal)} goal` : 'day off';
+  setHtml('goal-week', wkGoal > 0
+    ? `/ ${fmtH(wkGoal)} goal${hasWeekOverride(uid, curWk) ? ' <span class="custom-week" title="This week has its own hours">custom</span>' : ''}`
+    : '');
+  el('goal-month').textContent = moGoal > 0 ? `/ ${fmtH(moGoal)} goal` : '';
 
-  // Goal sub-labels
-  el('goal-today').textContent  = dayGoal > 0 ? `/ ${fmtH(dayGoal)} goal` : '';
-  el('goal-week').textContent   = wkGoal  > 0 ? `/ ${fmtH(wkGoal)} goal`  : '';
-  el('goal-month').textContent  = moGoal  > 0 ? `/ ${fmtH(moGoal)} goal`  : '';
-
-  // Progress bars
-  const pct = (actual, goal) => goal > 0 ? `${Math.min(100, actual / goal * 100).toFixed(1)}%` : '100%';
-  el('bar-today').style.width  = pct(daySecs, dayGoal);
-  el('bar-week').style.width   = pct(wkSecs,  wkGoal);
-  el('bar-month').style.width  = pct(moSecs,  moGoal);
-
-  // Override bar color to green when goal met or no goal
-  const setBarColor = (barId, actual, goal) => {
-    const fill = el(barId);
-    if (!fill) return;
-    if (goal === 0 || actual >= goal) {
-      fill.style.background = 'var(--green)';
-    } else {
-      fill.style.background = 'linear-gradient(90deg, var(--accent), var(--accent2))';
-    }
+  const pct = (a, g) => g > 0 ? `${Math.min(100, a / g * 100).toFixed(1)}%` : '100%';
+  const setBar = (id, a, g) => {
+    const f = el(id); if (!f) return;
+    f.style.width = pct(a, g);
+    f.style.background = (g === 0 || a >= g) ? 'var(--green)' : 'linear-gradient(90deg, var(--accent), var(--accent2))';
   };
-  setBarColor('bar-today', daySecs, dayGoal);
-  setBarColor('bar-week',  wkSecs,  wkGoal);
-  setBarColor('bar-month', moSecs,  moGoal);
+  setBar('bar-today', daySecs, dayGoal);
+  setBar('bar-week',  wkSecs,  wkGoal);
+  setBar('bar-month', moSecs,  moGoal);
 
-  // Week glance user label
   const wgl = el('week-glance-user');
   if (wgl) wgl.textContent = settings.names[uid] || uid;
 
+  const { wk: viewWk } = getWeekBounds(viewWeekOffset);
+  const viewWkS = all.filter(s => s.week === viewWk);
   renderWeekNavLabel();
-  renderLogForDay();
-  renderWeeklyView(viewWkS);
-  renderTagChart(viewWkS);
+  renderWeeklyView(viewWkS, viewWk, live);
+  renderTagChart(viewWkS.filter(s => !s.live));
 }
 
-/* ─────────────────────────────────────────────────────────────────
-   📅  WEEK AT A GLANCE
-   ───────────────────────────────────────────────────────────────── */
-function renderWeeklyView(weekSessions) {
+function renderWeeklyView(weekSessions, wk, live) {
   const container = el('week-view');
   if (!container) return;
-
-  const uid    = state.userId;
-  const today  = dateKey(new Date());
+  const uid   = state.userId;
+  const today = dateKey(new Date());
   const { mon } = getWeekBounds(viewWeekOffset);
 
-  // Group sessions by date
   const byDate = {};
   weekSessions.forEach(s => { byDate[s.date] = (byDate[s.date] || 0) + s.durationSeconds; });
-  // Add live elapsed to today only when viewing current week
-  if (viewWeekOffset === 0 && state.running) {
-    byDate[today] = (byDate[today] || 0) + elapsed();
-  }
-
-  const DAY_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
   let html = '';
-  let totalActual = 0, totalGoal = 0;
-  let runningSurplus = 0; // cumulative surplus/deficit through today
+  let totalActual = 0, totalGoal = 0, runningSurplus = 0;
 
   for (let i = 0; i < 7; i++) {
-    const d      = new Date(mon);
+    const d = new Date(mon);
     d.setDate(mon.getDate() + i);
-    const dk     = dateKey(d);
-    const dow2   = DAYS[i];
-    const label  = DAY_LABELS[i];
-    const goalSecs   = (settings.schedules?.[uid]?.[dow2] ?? 0) * 3600;
+    const dk         = dateKey(d);
+    const goalSecs   = getDayGoalSecs(uid, d);
     const actualSecs = byDate[dk] || 0;
     const isToday    = dk === today;
     const isFuture   = dk > today;
     const isZeroGoal = goalSecs === 0;
+    const showLive   = live && isToday;
 
     totalActual += actualSecs;
     totalGoal   += goalSecs;
 
-    // Surplus delta — only for past days (and today) with a non-zero goal
     let deltaHtml = '';
     if (!isFuture && !isZeroGoal) {
       const delta = actualSecs - goalSecs;
@@ -2106,75 +2317,143 @@ function renderWeeklyView(weekSessions) {
       const cls  = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
       deltaHtml = `<span class="week-delta ${cls}">${sign}${fmtH(Math.abs(delta))}${delta < 0 ? ' behind' : ''}</span>`;
     } else if (!isFuture && isZeroGoal && actualSecs > 0) {
-      // Bonus work on a zero-goal day
       runningSurplus += actualSecs;
       deltaHtml = `<span class="week-delta pos">+${fmtH(actualSecs)}</span>`;
     }
 
-    // Bar logic
     let barHtml;
     if (isZeroGoal) {
-      if (actualSecs > 0 && !isFuture) {
-        // Show a bonus bar (capped at 100% of some reference — use 8h)
-        const bonusPct = Math.min(100, actualSecs / (8 * 3600) * 100);
-        barHtml = `<div class="week-bar-fill" style="width:${bonusPct.toFixed(1)}%;background:var(--green)"></div>`;
-      } else {
-        barHtml = `<div class="week-bar-rest"></div>`;
-      }
+      barHtml = (actualSecs > 0 && !isFuture)
+        ? `<div class="week-bar-fill" style="width:${Math.min(100, actualSecs / (8 * 3600) * 100).toFixed(1)}%;background:var(--green)"></div>`
+        : `<div class="week-bar-rest"></div>`;
     } else {
-      const pct      = Math.min(100, actualSecs / goalSecs * 100);
-      const met      = actualSecs >= goalSecs;
-      const barColor = met ? 'var(--green)' : 'linear-gradient(90deg, var(--accent), var(--accent2))';
-      barHtml = `<div class="week-bar-fill" style="width:${isFuture ? 0 : pct.toFixed(1)}%;background:${barColor}"></div>`;
+      const p = Math.min(100, actualSecs / goalSecs * 100);
+      const barColor = actualSecs >= goalSecs ? 'var(--green)' : 'linear-gradient(90deg, var(--accent), var(--accent2))';
+      barHtml = `<div class="week-bar-fill" style="width:${isFuture ? 0 : p.toFixed(1)}%;background:${barColor}"></div>`;
     }
 
-    // Right-side text
     let rightHtml;
     if (isZeroGoal && (isFuture || actualSecs === 0)) {
-      rightHtml = `<span style="color:var(--text2)">rest day</span>`;
+      rightHtml = `<span style="color:var(--text2)">day off</span>`;
     } else if (isZeroGoal && actualSecs > 0) {
-      rightHtml = `<span style="color:var(--green)">${fmtHm(actualSecs)}</span>
+      rightHtml = `<span style="color:var(--green)">${fmtLive(actualSecs, showLive)}</span>
                    <span style="color:var(--text2);font-size:10px;margin-left:3px">bonus</span>`;
     } else if (isFuture) {
       rightHtml = `<span style="color:var(--text2)">— / ${fmtH(goalSecs)}</span>`;
     } else {
-      const met   = actualSecs >= goalSecs;
-      const check = met ? ' <span style="color:var(--green)">✓</span>' : '';
-      const col   = met ? 'var(--green)' : 'var(--text)';
-      rightHtml   = `<span style="color:${col}">${fmtHm(actualSecs)}</span>`
-                  + `<span style="color:var(--text2)"> / ${fmtH(goalSecs)}</span>${check}${deltaHtml}`;
+      const met = actualSecs >= goalSecs;
+      rightHtml = `<span style="color:${met ? 'var(--green)' : 'var(--text)'}">${fmtLive(actualSecs, showLive)}</span>`
+                + `<span style="color:var(--text2)"> / ${fmtH(goalSecs)}</span>${met ? ' <span style="color:var(--green)">✓</span>' : ''}${deltaHtml}`;
     }
 
     html += `
       <div class="week-row${isToday ? ' is-today' : ''}">
-        <div class="week-day-label${isToday ? ' active' : ''}">${label}</div>
+        <div class="week-day-label${isToday ? ' active' : ''}">${DAY_LABELS[i]}</div>
         <div class="week-bar-track">${barHtml}</div>
         <div class="week-right">${rightHtml}</div>
       </div>`;
   }
 
-  // Weekly total row with running surplus
+  const weekHasLive = live && weekSessions.some(s => s.live);
   const wPct = totalGoal > 0 ? Math.round(totalActual / totalGoal * 100) : null;
   const surplusSign = runningSurplus >= 0 ? '+' : '';
   const surplusCls  = runningSurplus > 0 ? 'pos' : runningSurplus < 0 ? 'neg' : 'zero';
-  const surplusHtml = `<span class="week-delta ${surplusCls}" style="font-size:11px">
-    ${surplusSign}${fmtH(Math.abs(runningSurplus))} ${runningSurplus >= 0 ? 'banked' : 'behind'}
-  </span>`;
+  const customHtml  = hasWeekOverride(uid, wk)
+    ? `<span class="custom-week" title="This week has its own hours — ✎ Hours to change">custom week</span>` : '';
 
   html += `
     <div class="week-total-row">
-      <span class="week-total-label">Week Total</span>
+      <span class="week-total-label">Week Total ${customHtml}</span>
       <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">
-        <span style="color:var(--accent-lt);font-weight:700">${fmtHm(totalActual)}</span>
+        <span style="color:var(--accent-lt);font-weight:700">${fmtLive(totalActual, weekHasLive)}</span>
         ${totalGoal > 0
-          ? `<span style="color:var(--text2)">/ ${fmtHm(totalGoal)}</span>
+          ? `<span style="color:var(--text2)">/ ${fmtH(totalGoal)}</span>
              <span style="color:var(--text2);font-size:11px">${wPct}%</span>`
           : ''}
-        ${surplusHtml}
+        <span class="week-delta ${surplusCls}" style="font-size:11px">
+          ${surplusSign}${fmtH(Math.abs(runningSurplus))} ${runningSurplus >= 0 ? 'banked' : 'behind'}
+        </span>
       </span>
     </div>`;
 
   container.innerHTML = html;
+}
+
+function renderLog() {
+  if (isMini) return;
+  const d   = getLogDate();
+  const dk  = dateKey(d);
+  const todayKey = dateKey(new Date());
+
+  const titleEl = el('log-day-title');
+  if (logDayOffset === 0)       titleEl.textContent = "Today's Sessions";
+  else if (logDayOffset === -1) titleEl.textContent = "Yesterday's Sessions";
+  else titleEl.textContent = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const picker = el('log-date-picker');
+  if (picker && document.activeElement !== picker) picker.value = dk;
+  const nextBtn = el('log-day-next');
+  if (nextBtn) nextBtn.disabled = logDayOffset >= 0;
+
+  const showAll = el('log-user-select')?.value === 'all';
+  const uids = showAll ? USERS : [state.userId];
+
+  const rows = [...sessions.values()]
+    .filter(s => uids.includes(s.userId) && s.date === dk)
+    .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+  const liveRows = dk === todayKey ? uids.map(liveSession).filter(l => l && l.date === dk) : [];
+
+  const log = el('session-log');
+  if (!rows.length && !liveRows.length) {
+    log.innerHTML = `<div class="empty-state">${dk === todayKey ? 'No sessions yet today. Start the timer to begin tracking.' : 'No sessions on this day.'}</div>`;
+    return;
+  }
+
+  const whoHtml = u => showAll
+    ? `<span style="color:var(--accent-lt);font-size:11px;margin-right:4px">${esc(settings.names[u] || u)}</span>` : '';
+
+  const html = rows.map(s => {
+    const t0 = new Date(s.startTime), t1 = new Date(s.endTime);
+    const manualTag = s.manual ? '<span class="session-manual">manual</span>' : '';
+    const pendingTag = pending[s.id] ? '<span class="session-manual" title="Saved on this computer, waiting to reach Firebase">not synced yet</span>' : '';
+    const tagEntries = sessionTagMap[s.id] || [];
+    const chipsHtml = tagEntries.length
+      ? `<div class="tag-chips-row">${tagEntries.map(e => tagChipHtml(e.tagId, e.minutes)).join('')}</div>` : '';
+    return `
+      <div class="session-row">
+        <div style="flex:1;min-width:0">
+          ${whoHtml(s.userId)}
+          <div class="session-time">${fmt12(t0)} – ${fmt12(t1)}${manualTag}${pendingTag}</div>
+          ${s.note ? `<div class="session-note">${esc(s.note)}</div>` : ''}
+          ${chipsHtml}
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <div class="session-dur">${fmtHm(s.durationSeconds)}</div>
+          <button class="session-edit-btn" onclick="openEditSession('${esc(s.id)}')" title="Edit or delete">✏</button>
+        </div>
+      </div>`;
+  }).join('') + liveRows.map(l => {
+    const t = getTimer(l.userId);
+    const what = t.pendingStop ? 'stopped — not saved yet' : t.pausedAt ? 'paused' : 'running now';
+    return `
+      <div class="session-row live-row">
+        <div style="flex:1;min-width:0">
+          ${whoHtml(l.userId)}
+          <div class="session-time">${fmt12(new Date(l.startTime))} – <span style="color:var(--green)">${what}</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <div class="session-dur" id="live-dur-${l.userId}">${fmtHm(l.durationSeconds)}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  log.innerHTML = html;
+}
+
+function updateLiveLogRows() {
+  USERS.forEach(u => {
+    const e = el(`live-dur-${u}`);
+    if (e) e.textContent = fmtHm(elapsedFor(u));
+  });
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -2186,29 +2465,30 @@ const DEFAULT_TAGS = [
   { id: 'tag_admin',   name: 'Admin',       color: '#e3b341' },
   { id: 'tag_email',   name: 'Email',       color: '#3fb950' },
 ];
+const TAG_COLORS = ['#7c3aed','#ec4899','#3fb950','#e3b341','#58a6ff','#f0883e','#39d353'];
 
 let tags = [];
-let sessionTagMap = {}; // { sessionId: [{tagId, minutes}] }
+let sessionTagMap = {};
 
 function loadTags() {
-  const saved = lsGet(LS_TAGS, null);
-  tags = saved ?? JSON.parse(JSON.stringify(DEFAULT_TAGS));
-  sessionTagMap = lsGet(LS_SESS_TAGS, {});
+  tags = lsGet(LS_TAGS, null) ?? JSON.parse(JSON.stringify(DEFAULT_TAGS));
+  sessionTagMap = lsGet(LS_SESS_TAGS, {}) || {};
 }
-
 function saveTags() {
   lsSet(LS_TAGS, tags);
-  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(console.warn);
+  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(onFsError);
 }
-
 function saveSessionTagMap() {
   lsSet(LS_SESS_TAGS, sessionTagMap);
-  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(console.warn);
+  if (fbReady) db.collection('meta').doc('tags').set({ tags, sessionTagMap }, { merge: true }).catch(onFsError);
 }
-
-function getTagById(id) {
-  return tags.find(t => t.id === id) || null;
+function addTag(name) {
+  const id = `tag_${Date.now()}`;
+  tags.push({ id, name, color: TAG_COLORS[tags.length % TAG_COLORS.length] });
+  saveTags();
+  return id;
 }
+function getTagById(id) { return tags.find(t => t.id === id) || null; }
 
 function tagChipHtml(tagId, minutes) {
   const tag = getTagById(tagId);
@@ -2217,24 +2497,18 @@ function tagChipHtml(tagId, minutes) {
   return `<span class="tag-chip" style="background:${tag.color}22;color:${tag.color};border:1px solid ${tag.color}55">${esc(tag.name)}${minLabel}</span>`;
 }
 
-// ── Tag session modal ──────────────────────────────────────────
 let pendingTagSessionId = null;
 let selectedTagIds = new Set();
 
 function openTagModal(sessionId) {
-  const sessions = lsGet(LS_SESSIONS, []);
-  const session  = sessions.find(s => s.id === sessionId);
+  const session = sessions.get(sessionId);
   if (!session) return;
   pendingTagSessionId = sessionId;
   selectedTagIds = new Set();
-
   const totalMins = Math.round(session.durationSeconds / 60);
-  const t0 = new Date(session.startTime);
-  const t1 = new Date(session.endTime);
   el('tag-session-info').textContent =
-    `${fmt12(t0)} – ${fmt12(t1)} · ${fmtHm(session.durationSeconds)}`;
+    `Saved: ${fmt12(new Date(session.startTime))} – ${fmt12(new Date(session.endTime))} · ${fmtHm(session.durationSeconds)}`;
   el('tag-split-total-label').textContent = `(total: ${totalMins}m)`;
-
   renderTagSelectChips();
   el('tag-split-section').style.display = 'none';
   el('tag-split-rows').innerHTML = '';
@@ -2243,21 +2517,14 @@ function openTagModal(sessionId) {
 }
 
 function renderTagSelectChips() {
-  const area = el('tag-select-area');
-  area.innerHTML = tags.map(t => `
+  el('tag-select-area').innerHTML = tags.map(t => `
     <span class="tag-select-chip${selectedTagIds.has(t.id) ? ' selected' : ''}"
           style="background:${t.color};color:#fff"
-          onclick="toggleTagSelection('${t.id}')">
-      ${esc(t.name)}
-    </span>`).join('');
+          onclick="toggleTagSelection('${t.id}')">${esc(t.name)}</span>`).join('');
 }
 
 function toggleTagSelection(tagId) {
-  if (selectedTagIds.has(tagId)) {
-    selectedTagIds.delete(tagId);
-  } else {
-    selectedTagIds.add(tagId);
-  }
+  selectedTagIds.has(tagId) ? selectedTagIds.delete(tagId) : selectedTagIds.add(tagId);
   renderTagSelectChips();
   renderTagSplitSection();
 }
@@ -2265,17 +2532,10 @@ function toggleTagSelection(tagId) {
 function renderTagSplitSection() {
   const section = el('tag-split-section');
   const rows    = el('tag-split-rows');
-  const unalloc = el('tag-unalloc');
-  if (selectedTagIds.size < 2) {
-    section.style.display = 'none';
-    return;
-  }
+  if (selectedTagIds.size < 2) { section.style.display = 'none'; return; }
   section.style.display = 'block';
-
-  const sessions = lsGet(LS_SESSIONS, []);
-  const session  = sessions.find(s => s.id === pendingTagSessionId);
+  const session = sessions.get(pendingTagSessionId);
   const totalMins = session ? Math.round(session.durationSeconds / 60) : 0;
-
   rows.innerHTML = [...selectedTagIds].map(tagId => {
     const tag = getTagById(tagId);
     if (!tag) return '';
@@ -2284,26 +2544,19 @@ function renderTagSplitSection() {
         <div class="tag-split-dot" style="background:${tag.color}"></div>
         <div class="tag-split-name">${esc(tag.name)}</div>
         <input class="tag-split-input" type="number" min="0" max="${totalMins}"
-               id="split-${tagId}" placeholder="min"
-               oninput="updateTagUnalloc(${totalMins})">
+               id="split-${tagId}" placeholder="min" oninput="updateTagUnalloc(${totalMins})">
         <div class="tag-split-label">min</div>
       </div>`;
   }).join('');
-
   updateTagUnalloc(totalMins);
 }
 
 function updateTagUnalloc(totalMins) {
   const unalloc = el('tag-unalloc');
   let assigned = 0;
-  selectedTagIds.forEach(tagId => {
-    const inp = el(`split-${tagId}`);
-    if (inp) assigned += parseInt(inp.value || 0);
-  });
+  selectedTagIds.forEach(tagId => { const inp = el(`split-${tagId}`); if (inp) assigned += parseInt(inp.value || 0); });
   const rem = totalMins - assigned;
-  unalloc.textContent = rem >= 0
-    ? `${rem}m unallocated`
-    : `${Math.abs(rem)}m over — reduce to fit`;
+  unalloc.textContent = rem >= 0 ? `${rem}m unallocated` : `${Math.abs(rem)}m over — reduce to fit`;
   unalloc.className = `tag-unalloc${rem < 0 ? ' over' : ''}`;
 }
 
@@ -2311,15 +2564,14 @@ function saveTagSession() {
   if (!pendingTagSessionId) return;
   const tagArray = [...selectedTagIds].map(tagId => {
     const inp = el(`split-${tagId}`);
-    const minutes = inp ? parseInt(inp.value || 0) : 0;
-    return { tagId, minutes };
+    return { tagId, minutes: inp ? parseInt(inp.value || 0) : 0 };
   });
-  sessionTagMap[pendingTagSessionId] = tagArray;
+  if (tagArray.length) sessionTagMap[pendingTagSessionId] = tagArray;
   saveSessionTagMap();
   closeOverlay('tag-session-modal');
   pendingTagSessionId = null;
   selectedTagIds = new Set();
-  renderStats();
+  renderAll();
 }
 
 function skipTagSession() {
@@ -2331,164 +2583,66 @@ function skipTagSession() {
 function promptNewTag() {
   const name = prompt('Tag name:');
   if (!name || !name.trim()) return;
-  const colors = ['#7c3aed','#ec4899','#3fb950','#e3b341','#58a6ff','#f0883e','#39d353'];
-  const color = colors[tags.length % colors.length];
-  const id = `tag_${Date.now()}`;
-  tags.push({ id, name: name.trim(), color });
-  saveTags();
+  addTag(name.trim());
   renderTagSelectChips();
 }
 
-// ── Tag manager modal ──────────────────────────────────────────
-function openTagManager() {
-  renderTagManagerList();
-  openOverlay('tag-manager-modal');
-}
+function openTagManager() { renderTagManagerList(); openOverlay('tag-manager-modal'); }
 
 function renderTagManagerList() {
   const list = el('tag-mgr-list');
   if (!list) return;
-  list.innerHTML = tags.map((t, i) => `
+  list.innerHTML = tags.map(t => `
     <div class="tag-mgr-row" id="tmrow-${t.id}">
-      <input type="color" class="tag-mgr-color" value="${t.color}"
-             oninput="updateTagColor('${t.id}', this.value)">
-      <input class="tag-mgr-name-input" type="text" value="${esc(t.name)}"
-             oninput="updateTagName('${t.id}', this.value)">
+      <input type="color" class="tag-mgr-color" value="${t.color}" oninput="updateTagColor('${t.id}', this.value)">
+      <input class="tag-mgr-name-input" type="text" value="${esc(t.name)}" oninput="updateTagName('${t.id}', this.value)">
       <button class="tag-mgr-del" onclick="deleteTag('${t.id}')">✕</button>
     </div>`).join('');
 }
-
-function updateTagColor(tagId, color) {
-  const tag = getTagById(tagId);
-  if (tag) { tag.color = color; saveTags(); }
-}
-
-function updateTagName(tagId, name) {
-  const tag = getTagById(tagId);
-  if (tag) { tag.name = name; saveTags(); }
-}
-
+function updateTagColor(tagId, color) { const t = getTagById(tagId); if (t) { t.color = color; saveTags(); } }
+function updateTagName(tagId, name)   { const t = getTagById(tagId); if (t) { t.name = name;   saveTags(); } }
 function deleteTag(tagId) {
   if (!confirm('Delete this tag? It will be removed from all sessions.')) return;
   tags = tags.filter(t => t.id !== tagId);
-  // Remove from session tag map
-  Object.keys(sessionTagMap).forEach(sid => {
-    sessionTagMap[sid] = sessionTagMap[sid].filter(e => e.tagId !== tagId);
-  });
+  Object.keys(sessionTagMap).forEach(sid => { sessionTagMap[sid] = sessionTagMap[sid].filter(e => e.tagId !== tagId); });
   saveTags();
   saveSessionTagMap();
   renderTagManagerList();
 }
-
 function addNewTag() {
-  const colors = ['#7c3aed','#ec4899','#3fb950','#e3b341','#58a6ff','#f0883e','#39d353'];
-  const color = colors[tags.length % colors.length];
-  const id = `tag_${Date.now()}`;
-  tags.push({ id, name: 'New Tag', color });
-  saveTags();
+  const id = addTag('New Tag');
   renderTagManagerList();
-  // Focus the new name input
-  setTimeout(() => {
-    const row = el(`tmrow-${id}`);
-    row?.querySelector('.tag-mgr-name-input')?.focus();
-  }, 50);
+  setTimeout(() => el(`tmrow-${id}`)?.querySelector('.tag-mgr-name-input')?.focus(), 50);
 }
 
-// ── Tag chart ──────────────────────────────────────────────────
 function renderTagChart(weekSessions) {
   const section = el('tag-chart-section');
   const body    = el('tag-chart-body');
   const lbl     = el('tag-chart-week-label');
   if (!section || !body) return;
-
-  // Collect tag time totals across the week's sessions
-  const totals = {}; // { tagId: totalSeconds }
+  const totals = {};
   weekSessions.forEach(s => {
-    const tagEntries = sessionTagMap[s.id] || [];
-    if (tagEntries.length === 1 && tagEntries[0].minutes === 0) {
-      // Single tag with no split — assign full session duration
-      const tid = tagEntries[0].tagId;
-      totals[tid] = (totals[tid] || 0) + s.durationSeconds;
+    const entries = sessionTagMap[s.id] || [];
+    if (entries.length === 1 && !entries[0].minutes) {
+      totals[entries[0].tagId] = (totals[entries[0].tagId] || 0) + s.durationSeconds;
     } else {
-      tagEntries.forEach(e => {
-        if (e.minutes > 0) {
-          totals[e.tagId] = (totals[e.tagId] || 0) + e.minutes * 60;
-        }
-      });
+      entries.forEach(e => { if (e.minutes > 0) totals[e.tagId] = (totals[e.tagId] || 0) + e.minutes * 60; });
     }
   });
-
   const entries = Object.entries(totals).filter(([id]) => getTagById(id));
-  if (!entries.length) {
-    section.style.display = 'none';
-    return;
-  }
+  if (!entries.length) { section.style.display = 'none'; return; }
   section.style.display = '';
-
-  const maxSecs = Math.max(...entries.map(([,v]) => v));
-  const totalTagSecs = entries.reduce((a, [,v]) => a + v, 0);
-
-  // Update week label
-  if (lbl) {
-    const { mon, sun } = getWeekBounds(viewWeekOffset);
-    const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
-    lbl.textContent = viewWeekOffset === 0 ? 'This Week' : `${fmt(mon)} – ${fmt(sun)}`;
-  }
-
+  const maxSecs = Math.max(...entries.map(([, v]) => v));
+  const totalTagSecs = entries.reduce((a, [, v]) => a + v, 0);
+  if (lbl) lbl.textContent = el('week-nav-label')?.textContent || '';
   entries.sort((a, b) => b[1] - a[1]);
   body.innerHTML = entries.map(([tagId, secs]) => {
-    const tag  = getTagById(tagId);
-    const pct  = maxSecs > 0 ? (secs / maxSecs * 100).toFixed(1) : 0;
-    const pctOfTotal = totalTagSecs > 0 ? Math.round(secs / totalTagSecs * 100) : 0;
+    const tag = getTagById(tagId);
     return `
       <div class="tag-chart-row">
         <div class="tag-chart-label" title="${esc(tag.name)}">${esc(tag.name)}</div>
-        <div class="tag-chart-track">
-          <div class="tag-chart-fill" style="width:${pct}%;background:${tag.color}"></div>
-        </div>
-        <div class="tag-chart-val">${fmtHm(secs)} <span style="color:var(--text2)">(${pctOfTotal}%)</span></div>
-      </div>`;
-  }).join('');
-}
-
-function renderLog(sessions, otherSessions = [], isToday = true) {
-  const showAll = el('log-user-select')?.value === 'all';
-  // In "Both users" mode, merge the pre-fetched sessions from both users
-  let rows = showAll ? [...(sessions ?? []), ...(otherSessions ?? [])] : (sessions ?? []);
-
-  rows = [...rows].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
-
-  const log = el('session-log');
-  if (!rows.length) {
-    log.innerHTML = '<div class="empty-state">No sessions recorded today.</div>';
-    return;
-  }
-
-  log.innerHTML = rows.map(s => {
-    const t0 = new Date(s.startTime);
-    const t1 = new Date(s.endTime);
-    const manualTag = s.manual ? '<span class="session-manual">manual</span>' : '';
-    const who = showAll
-      ? `<span style="color:var(--accent-lt);font-size:11px;margin-right:4px">
-           ${settings.names[s.userId] || s.userId}
-         </span>` : '';
-    // Tag chips
-    const tagEntries = sessionTagMap[s.id] || [];
-    const chipsHtml = tagEntries.length
-      ? `<div class="tag-chips-row">${tagEntries.map(e => tagChipHtml(e.tagId, e.minutes)).join('')}</div>`
-      : '';
-    return `
-      <div class="session-row">
-        <div style="flex:1;min-width:0">
-          ${who}
-          <div class="session-time">${fmt12(t0)} – ${fmt12(t1)}${manualTag}</div>
-          ${s.note ? `<div class="session-note">${esc(s.note)}</div>` : ''}
-          ${chipsHtml}
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-          <div class="session-dur">${fmtHm(s.durationSeconds)}</div>
-          <button class="session-edit-btn" onclick="openEditSession('${esc(s.id)}')" title="Edit or delete">✏</button>
-        </div>
+        <div class="tag-chart-track"><div class="tag-chart-fill" style="width:${(secs / maxSecs * 100).toFixed(1)}%;background:${tag.color}"></div></div>
+        <div class="tag-chart-val">${fmtHm(secs)} <span style="color:var(--text2)">(${Math.round(secs / totalTagSecs * 100)}%)</span></div>
       </div>`;
   }).join('');
 }
@@ -2498,114 +2652,84 @@ function renderLog(sessions, otherSessions = [], isToday = true) {
    ───────────────────────────────────────────────────────────────── */
 function openPopout() {
   const url  = location.href.split('?')[0] + '?mini=1';
-  const w    = 260, h = 130;
+  const w = 260, h = 130;
   const left = Math.max(0, screen.availWidth  - w - 24);
   const top  = Math.max(0, screen.availHeight - h - 60);
   window.open(url, 'ww_mini',
-    `width=${w},height=${h},left=${left},top=${top},` +
-    `resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no`
-  );
+    `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no`);
 }
-
-function openFull() {
-  window.open(location.href.split('?')[0], 'ww_main');
-}
-
-function miniToggle() {
-  state.running ? doStop(true) : doStart();
-}
+function openFull() { window.open(location.href.split('?')[0], 'ww_main'); }
 
 /* ─────────────────────────────────────────────────────────────────
-   🎨  UI
+   👥  USER TABS  (switching only changes whose time you're looking at)
    ───────────────────────────────────────────────────────────────── */
-function updateUI() {
-  if (isMini) {
-    const btn = el('mini-start-btn');
-    btn.textContent = state.running ? '■ Stop' : '▶ Start';
-    btn.className   = `btn ${state.running ? 'btn-danger' : 'btn-primary'} btn-sm`;
-    el('mini-name').textContent = settings.names[state.userId] || state.userId;
-    el('mini-clock').classList.toggle('running', state.running);
-    return;
-  }
-
-  const btn = el('start-btn');
-  btn.textContent = state.running ? '⏹ Stop' : '▶ Start';
-  btn.className   = `btn ${state.running ? 'btn-danger' : 'btn-primary'}`;
-
-  const status = el('timer-status');
-  if (state.running) {
-    status.innerHTML = `<span class="pulse-dot"></span>Running — ${settings.names[state.userId]}`;
-  } else {
-    status.textContent = 'Ready to work';
-  }
-
-  el('timer-clock').classList.toggle('running', state.running);
-  if (!state.running) el('timer-clock').textContent = '00:00:00';
-
-  // Show quick ±min buttons only while the timer is actively running
-  el('quick-btns')?.classList.toggle('visible', state.running);
-}
-
 function updateUserTabs() {
-  el('tab-porter').classList.toggle('active',  state.userId === 'porter');
-  el('tab-bethany').classList.toggle('active', state.userId === 'bethany');
+  el('tab-porter')?.classList.toggle('active',  state.userId === 'porter');
+  el('tab-bethany')?.classList.toggle('active', state.userId === 'bethany');
 }
-
 function switchUser(userId) {
-  if (state.running) {
-    if (!confirm(`Switching users will stop the current timer. Continue?`)) return;
-    doStop(true);
-  }
+  if (!USERS.includes(userId) || userId === state.userId) return;
   state.userId = userId;
-  lsSet(LS_STATE, state);
+  lsSet(LS_STATE, { userId });
   updateUserTabs();
-  renderStats();
+  renderAll();
   broadcast({ type: 'user-switched', userId });
 }
 
 /* ─────────────────────────────────────────────────────────────────
-   🗓  DATE HELPERS
+   🗓  FORMAT & DATE HELPERS
    ───────────────────────────────────────────────────────────────── */
-function dateKey(d) {
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtSecs(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
 }
-
+function fmtHm(totalSecs) {
+  const h = Math.floor(totalSecs / 3600), m = Math.floor((totalSecs % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+// Totals that are ticking get a small seconds counter so you can see them move
+function fmtLive(secs, live) {
+  if (!live) return fmtHm(secs);
+  return `${fmtHm(secs)}<span class="live-secs">${pad(Math.floor(secs % 60))}s</span>`;
+}
+function fmtH(secs) {
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+function dateKey(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
 function weekKey(d) {
-  // ISO week
   const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dow  = tmp.getUTCDay() || 7;
+  const dow = tmp.getUTCDay() || 7;
   tmp.setUTCDate(tmp.getUTCDate() + 4 - dow);
-  const yr   = tmp.getUTCFullYear();
-  const wk   = Math.ceil(((tmp - new Date(Date.UTC(yr,0,1))) / 86400000 + 1) / 7);
+  const yr = tmp.getUTCFullYear();
+  const wk = Math.ceil(((tmp - new Date(Date.UTC(yr, 0, 1))) / 86400000 + 1) / 7);
   return `${yr}-W${pad(wk)}`;
 }
-
-function monthKey(d) {
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
-}
-
+function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; }
 function fmt12(d) {
   let h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
   return `${h}:${pad(m)} ${ap}`;
 }
-
 function esc(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 /* ─────────────────────────────────────────────────────────────────
-   🔧  HELPERS
+   🔧  DOM HELPERS
    ───────────────────────────────────────────────────────────────── */
 function el(id) { return document.getElementById(id); }
-
+function setHtml(id, html) { const e = el(id); if (e && e.innerHTML !== html) e.innerHTML = html; }
 function openOverlay(id)  { el(id)?.classList.add('open'); }
 function closeOverlay(id) { el(id)?.classList.remove('open'); }
 
-// Close overlay on backdrop click
+// Close overlays on backdrop click — except the ones that need an answer
 document.querySelectorAll('.overlay').forEach(ov => {
   ov.addEventListener('click', e => {
-    if (e.target === ov) closeOverlay(ov.id);
+    if (e.target === ov && !ov.dataset.sticky) closeOverlay(ov.id);
   });
 });
 
@@ -2613,75 +2737,43 @@ document.querySelectorAll('.overlay').forEach(ov => {
    🚀  INIT
    ───────────────────────────────────────────────────────────────── */
 function init() {
-  initFirebase();
   loadSettings();
-  loadTimerState();
   loadTags();
+  loadSessionsCache();
 
-  // One-time sync: push any localStorage sessions to Firebase that might not be there
-  if (fbReady) {
-    const localSessions = lsGet(LS_SESSIONS, []);
-    if (localSessions.length) {
-      localSessions.forEach(s => {
-        db.collection('sessions').doc(s.id).set({
-          ...s,
-          startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
-          endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
-          savedAt:   firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true }).catch(() => {});
-      });
-    }
+  // Which tab this window shows; carry over a timer left running by the old version
+  const old = lsGet(LS_STATE, {}) || {};
+  state.userId = USERS.includes(old.userId) ? old.userId : 'porter';
+  let carryOver = null;
+  if (old.running && old.startTime && !getTimer(state.userId).running) {
+    timers[state.userId] = { ...blankTimer(), running: true, startTime: old.startTime,
+                             deviceId: DEVICE_ID, lastCheckAt: new Date().toISOString(), updatedAt: Date.now() };
+    lsSet(LS_TIMERS, timers);
+    carryOver = state.userId;
   }
+  lsSet(LS_STATE, { userId: state.userId });
 
+  initFirebase();
   if (!fbReady) {
     el('firebase-banner')?.classList.add('visible');
+    setSync('local');
   } else {
-    // One-time push: if Firestore has no meta docs yet, seed from localStorage
-    db.collection('meta').doc('settings').get().then(snap => {
-      if (!snap.exists) db.collection('meta').doc('settings').set(settings).catch(console.warn);
-    }).catch(() => {});
-    db.collection('meta').doc('tags').get().then(snap => {
-      if (!snap.exists) db.collection('meta').doc('tags').set({ tags, sessionTagMap }).catch(console.warn);
-    }).catch(() => {});
-    // Push any local-only sessions to Firestore
-    const localSessions = lsGet(LS_SESSIONS, []);
-    localSessions.forEach(s => {
-      db.collection('sessions').doc(s.id).set({
-        ...s,
-        startTime: firebase.firestore.Timestamp.fromDate(new Date(s.startTime)),
-        endTime:   firebase.firestore.Timestamp.fromDate(new Date(s.endTime)),
-        savedAt:   firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true }).catch(() => {});
-    });
+    Object.values(pending).forEach(pushSession);         // retry anything not yet uploaded
+    if (carryOver) setTimer(carryOver, {});               // share the carried-over timer
   }
 
   if (isMini) {
     document.body.classList.add('mini-mode');
     document.title = 'WorkWatch ⏱';
-    updateUI();
-    tick();
-    if (state.running) startLoop();
-
   } else {
     updateUserTabs();
-    updateUI();
-    tick();
-
-    if (state.running) {
-      startLoop();
-      // Resume hourly check — figure out remaining time
-      const elapsedSecs  = elapsed();
-      const intervalSecs = settings.checkIntervalMin * 60;
-      const remainMs     = (intervalSecs - (elapsedSecs % intervalSecs)) * 1000;
-      scheduleHourlyCheck(remainMs);
-    }
-
-    renderStats();
-    // Init the log date picker to today
-    const picker = el('log-date-picker');
-    if (picker) picker.value = dateKey(new Date());
-    updateNotifBtn(); // Show 🔔 button if notifications haven't been enabled yet
+    updateNotifBtn();
   }
+  applyNames();
+  renderAll();
+  syncModals();
+  tick();
+  setInterval(tick, 1000);
 }
 
 document.addEventListener('DOMContentLoaded', init);
